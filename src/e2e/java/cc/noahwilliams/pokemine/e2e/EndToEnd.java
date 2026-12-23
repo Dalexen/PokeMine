@@ -172,6 +172,8 @@ public final class EndToEnd implements ClientModInitializer {
 		fill(x, y, z, x, y + 1, z, "air");
 		command("effect clear @a", "gamemode survival @a", "tp @a " + (base.getX() + x) + ".5 " + (base.getY() + y) + " " + (base.getZ() + z) + ".5 0 0");
 		sleep(600);
+		// Right after building, the client may still think that the sky is above the player.
+		until(5, () -> MC.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, MC.player.blockPosition()) == 0);
 	}
 
 	private static Config fresh() {
