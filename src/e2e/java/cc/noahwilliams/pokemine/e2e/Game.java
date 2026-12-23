@@ -127,7 +127,7 @@ final class Game {
 			//$$ var settings = new LevelSettings(name, GameType.SURVIVAL, false, Difficulty.NORMAL, true, new net.minecraft.world.level.GameRules(), WorldDataConfiguration.DEFAULT);
 			//#endif
 			var options = new WorldOptions(20261223L, true, false);
-			//#if MC >= 1.20.2
+			//#if MC >= 1.20.3
 			MC.createWorldOpenFlows().createFreshLevel(name, settings, options, WorldPresets::createNormalWorldDimensions, new TitleScreen());
 			//#else
 			//$$ MC.createWorldOpenFlows().createFreshLevel(name, settings, options, WorldPresets::createNormalWorldDimensions);
