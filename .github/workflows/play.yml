@@ -1,0 +1,53 @@
+# Plays through every feature in the real game. See docs/HOW_IT_WORKS.md.
+name: play
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: Minecraft versions as a JSON list
+        default: '["1.20.1", "1.20.4", "1.20.6", "1.21.1", "1.21.4", "1.21.8", "1.21.11", "26.1", "26.4.1"]'
+      scenario:
+        description: Scenarios, separated by commas, or "all"
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    name: ${{ matrix.minecraft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        minecraft: ${{ fromJSON(inputs.versions) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: |
+            21
+            25
+          distribution: microsoft
+      - name: Install a screen
+        run: sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers
+      - name: Play
+        env:
+          MINECRAFT: ${{ matrix.minecraft }}
+          SCENARIO: ${{ inputs.scenario }}
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          case "$MINECRAFT" in 1.*) java="$JAVA_HOME_21_X64" ;; *) java="$JAVA_HOME_25_X64" ;; esac
+          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runE2e "-Pmc=$MINECRAFT" "-Pscenario=$SCENARIO" "-PrunJava=$java/bin/java" 2>&1 | tee play.log | grep --line-buffered -E "E2E|error:|FAILED"
+      - name: Results
+        if: always()
+        run: |
+          grep -oE "E2E (PASS|FAIL|END|DONE|scenario).*" play.log | sed 's/^E2E /- /' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: play-${{ matrix.minecraft }}
+          path: |
+            play.log
+            build/run/${{ matrix.minecraft }}/shots/

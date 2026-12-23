@@ -1,0 +1,195 @@
+plugins {
+	id "net.fabricmc.fabric-loom" version "${loom_version}" apply false
+	id "net.fabricmc.fabric-loom-remap" version "${loom_version}" apply false
+}
+
+def versions = new Properties()
+file("versions.properties").withInputStream { versions.load(it) }
+def mcVersion = project.mc as String
+if (!versions[mcVersion]) throw new GradleException("Unknown Minecraft version $mcVersion, see versions.properties")
+def (fabricApi, javaLevel) = (versions[mcVersion] as String).split(",")
+def obfuscated = mcVersion.startsWith("1.")
+def mcRange = (findProperty("mcRange") ?: mcVersion) as String
+def jarLabel = (findProperty("jarLabel") ?: mcVersion) as String
+
+apply plugin: "java"
+apply plugin: obfuscated ? "net.fabricmc.fabric-loom-remap" : "net.fabricmc.fabric-loom"
+
+version = "${mod_version}+mc${jarLabel}"
+group = "cc.noahwilliams.pokemine"
+layout.buildDirectory = file("build/${mcVersion}")
+base { archivesName = "pokemine" }
+
+/**
+ * Keeps one source tree for every Minecraft version. Lines between "//#if MC >= 1.21.9", "//#elseif", "//#else"
+ * and "//#endif" are only compiled for the versions they name. In the checked-in sources the lines that do not
+ * apply to the newest version start with "//$$ ", so an IDE sees valid code. Line numbers never change.
+ */
+abstract class Preprocess extends DefaultTask {
+	@InputDirectory abstract DirectoryProperty getFrom()
+	@OutputDirectory abstract DirectoryProperty getInto()
+	@Input abstract Property<String> getMc()
+	/** Keeps the lines that do not apply, commented out, instead of leaving them blank. */
+	@Input abstract Property<Boolean> getKeep()
+
+	static int number(String version) {
+		def p = version.tokenize(".").collect { it as int }
+		return p[0] * 10000 + (p.size() > 1 ? p[1] : 0) * 100 + (p.size() > 2 ? p[2] : 0)
+	}
+
+	static boolean matches(String condition, int mc) {
+		def m = condition.trim() =~ /^MC\s*(>=|<=|<|>|==)\s*([\d.]+)$/
+		if (!m) throw new GradleException("Bad condition: $condition")
+		int other = number(m[0][2])
+		switch (m[0][1]) {
+			case ">=": return mc >= other
+			case "<=": return mc <= other
+			case ">": return mc > other
+			case "<": return mc < other
+			default: return mc == other
+		}
+	}
+
+	static String process(String text, int mc, boolean keep, String name) {
+		def out = []
+		def stack = []
+		text.split("\n", -1).each { line ->
+			def t = line.trim()
+			if (t.startsWith("//#if ")) {
+				boolean on = matches(t.substring(6), mc)
+				stack.push([on: on, done: on])
+				out << (keep ? line : "")
+			} else if (t.startsWith("//#elseif ")) {
+				def s = stack.first()
+				s.on = !s.done && matches(t.substring(10), mc)
+				s.done |= s.on
+				out << (keep ? line : "")
+			} else if (t == "//#else") {
+				def s = stack.first()
+				s.on = !s.done
+				s.done = true
+				out << (keep ? line : "")
+			} else if (t == "//#endif") {
+				if (!stack) throw new GradleException("$name: #endif without #if")
+				stack.pop()
+				out << (keep ? line : "")
+			} else if (!stack) {
+				out << line
+			} else {
+				def indent = line.substring(0, line.length() - line.stripLeading().length())
+				def code = t.startsWith("//\$\$") ? indent + t.substring(4).replaceFirst(/^ /, "") : line
+				if (stack.every { it.on }) out << code
+				else out << (keep && t ? indent + "//\$\$ " + code.trim() : "")
+			}
+		}
+		if (stack) throw new GradleException("$name: #if without #endif")
+		return out.join("\n")
+	}
+
+	@TaskAction void run() {
+		def src = from.get().asFile
+		def dst = into.get().asFile
+		if (!keep.get()) dst.deleteDir()
+		src.eachFileRecurse { f ->
+			if (!f.isFile()) return
+			def target = new File(dst, src.toPath().relativize(f.toPath()).toString())
+			target.parentFile.mkdirs()
+			def result = f.name.endsWith(".java") ? process(f.text, number(mc.get()), keep.get(), f.name) : null
+			if (result == null) target.bytes = f.bytes
+			else if (!target.exists() || target.text != result) target.text = result
+		}
+	}
+}
+
+sourceSets {
+	e2e {
+		compileClasspath += main.output + main.compileClasspath
+		runtimeClasspath += main.output + main.runtimeClasspath
+	}
+}
+
+["main", "e2e"].each { set ->
+	def generated = layout.buildDirectory.dir("processed/$set")
+	def task = tasks.register("preprocess${set.capitalize()}", Preprocess) {
+		from = file("src/$set/java")
+		into = generated
+		mc = mcVersion
+		keep = false
+	}
+	sourceSets[set].java.srcDirs = [generated]
+	tasks.named(sourceSets[set].compileJavaTaskName) { dependsOn task }
+}
+
+tasks.register("normalizeSources", Preprocess) {
+	description = "Comments out the lines that do not apply to the newest Minecraft version, as the sources are checked in."
+	outputs.upToDateWhen { false }
+	from = file("src")
+	into = file("src")
+	mc = "26.4.1"
+	keep = true
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${mcVersion}"
+	if (obfuscated) {
+		mappings loom.officialMojangMappings()
+		modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+		modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApi}"
+	} else {
+		implementation "net.fabricmc:fabric-loader:${loader_version}"
+		implementation "net.fabricmc.fabric-api:fabric-api:${fabricApi}"
+	}
+}
+
+def runJava = findProperty("runJava")
+
+loom {
+	mods {
+		pokemine { sourceSet sourceSets.main }
+		"pokemine-e2e" { sourceSet sourceSets.e2e }
+	}
+	runs {
+		configureEach { runDir = "build/run/${mcVersion}" }
+		client { client() }
+		e2e {
+			client()
+			name = "End-to-end test"
+			source = sourceSets.e2e
+			vmArg "-Xmx1700m"
+			property "pokemine.e2e", (findProperty("scenario") ?: "all") as String
+			property "pokemine.debug", "true"
+			programArgs "--width", "1280", "--height", "720"
+		}
+	}
+}
+
+// The test starts like a new installation: no settings, no worlds. Quiet, and it does not pause in the background.
+tasks.matching { it.name == "runE2e" }.configureEach {
+	doFirst {
+		def dir = file("build/run/${mcVersion}")
+		delete new File(dir, "config/pokemine.json"), new File(dir, "saves"), new File(dir, "shots")
+		dir.mkdirs()
+		new File(dir, "options.txt").text = ["soundCategory_master:0.0", "pauseOnLostFocus:false", "onboardAccessibility:false", "tutorialStep:none", "skipMultiplayerWarning:true",
+			"joinedFirstServer:true", "renderDistance:6", "gamma:1.0", "simulationDistance:5", "guiScale:0", "maxFps:60", "enableVsync:false", "fullscreen:false"].join("\n") + "\n"
+	}
+}
+
+if (runJava) {
+	tasks.withType(JavaExec).configureEach { executable = runJava }
+}
+
+processResources {
+	def props = [version: project.version, mc: mcRange, java: javaLevel]
+	inputs.properties props
+	filesMatching(["fabric.mod.json", "pokemine.mixins.json"]) { expand props }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = javaLevel as int
+	it.options.encoding = "UTF-8"
+	it.options.compilerArgs << "-Xlint:-options"
+}
+
+jar {
+	from("LICENSE") { rename { "LICENSE_pokemine" } }
+}

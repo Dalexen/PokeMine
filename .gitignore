@@ -1,0 +1,24 @@
+# gradle
+.gradle/
+build/
+out/
+bin/
+release/
+
+# ides
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+*.iml
+*.launch
+
+# macos
+.DS_Store
+
+# java
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr

@@ -1,0 +1,702 @@
+package cc.noahwilliams.pokemine.e2e;
+
+import static cc.noahwilliams.pokemine.e2e.Game.MC;
+import static cc.noahwilliams.pokemine.e2e.Game.command;
+import static cc.noahwilliams.pokemine.e2e.Game.get;
+import static cc.noahwilliams.pokemine.e2e.Game.item;
+import static cc.noahwilliams.pokemine.e2e.Game.run;
+import static cc.noahwilliams.pokemine.e2e.Game.screenshot;
+import static cc.noahwilliams.pokemine.e2e.Game.sleep;
+import static cc.noahwilliams.pokemine.e2e.Game.until;
+
+import cc.noahwilliams.pokemine.Config;
+import cc.noahwilliams.pokemine.PokeMine;
+import cc.noahwilliams.pokemine.bot.Bot;
+import cc.noahwilliams.pokemine.compat.Compat;
+import cc.noahwilliams.pokemine.gui.NoticeScreen;
+import cc.noahwilliams.pokemine.gui.SummaryScreen;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.fabricmc.api.ClientModInitializer;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+
+/**
+ * Plays through everything PokeMine does in a real world. Run it with {@code ./gradlew runE2e -Pmc=1.21.1}, or only
+ * some scenarios with {@code -Pscenario=ores,sand}. Screenshots go to build/run/VERSION/shots.
+ */
+public final class EndToEnd implements ClientModInitializer {
+	private interface Scenario {
+		void run() throws Exception;
+	}
+
+	private static final int Y = 200;
+	private final Map<String, Scenario> scenarios = new LinkedHashMap<>();
+	private final List<String> failures = new ArrayList<>();
+	private int area;
+	private BlockPos base, spawn;
+
+	@Override
+	public void onInitializeClient() {
+		String wanted = System.getProperty("pokemine.e2e");
+		if (wanted == null) return;
+		scenarios.put("ui", this::ui);
+		scenarios.put("ores", this::ores);
+		scenarios.put("tools", this::tools);
+		scenarios.put("lava", this::lava);
+		scenarios.put("water", this::water);
+		scenarios.put("stone", this::stone);
+		scenarios.put("silk", this::silk);
+		scenarios.put("bricks", this::bricks);
+		scenarios.put("sand", this::sand);
+		scenarios.put("mobs", this::mobs);
+		scenarios.put("creepers", this::creepers);
+		scenarios.put("food", this::food);
+		scenarios.put("chest", this::chest);
+		scenarios.put("takeover", this::takeover);
+		scenarios.put("world", this::world);
+		scenarios.put("health", this::health);
+		scenarios.put("timer", this::timer);
+		scenarios.put("photos", this::photos);
+		Thread thread = new Thread(() -> {
+			try {
+				test(wanted.equals("all") ? scenarios.keySet().stream().filter(name -> !name.equals("photos")).collect(java.util.stream.Collectors.toSet()) : Set.of(wanted.split(",")));
+			} catch (Throwable t) {
+				PokeMine.LOGGER.error("E2E crashed", t);
+				failures.add("crash");
+			}
+			PokeMine.LOGGER.info("E2E DONE {}", failures.isEmpty() ? "ALL PASSED" : "FAILED " + failures);
+			sleep(500);
+			Runtime.getRuntime().halt(failures.isEmpty() ? 0 : 1);
+		}, "e2e");
+		thread.setDaemon(true);
+		thread.start();
+	}
+
+	private void test(Set<String> wanted) {
+		until(120, () -> Compat.screen() instanceof NoticeScreen || Compat.screen() instanceof TitleScreen);
+		Game.hideWindow();
+		sleep(1500);
+		check("notice", "the notice opens on the title screen", until(20, () -> Compat.screen() instanceof NoticeScreen));
+		screenshot("notice");
+		check("notice", "nothing starts before it is accepted", !get(() -> PokeMine.config().noticeAccepted));
+		press("pokemine.notice.accept");
+		check("notice", "accepting is remembered", get(() -> PokeMine.config().noticeAccepted && Config.load().noticeAccepted));
+		boolean world = false;
+		for (var scenario : scenarios.entrySet()) {
+			if (!wanted.contains(scenario.getKey())) continue;
+			try {
+				if (get(() -> MC.level == null)) {
+					Game.createWorld("e2e-" + System.currentTimeMillis());
+					spawn = get(() -> MC.player.blockPosition());
+					command("gamerule doDaylightCycle false", "gamerule advance_time false", "gamerule doMobSpawning false", "gamerule spawn_mobs false",
+						"gamerule doWeatherCycle false", "gamerule advance_weather false", "gamerule announceAdvancements false", "gamerule show_advancement_messages false", "gamerule sendCommandFeedback false", "gamerule send_command_feedback false", "time set noon");
+				}
+				long start = System.nanoTime();
+				PokeMine.LOGGER.info("E2E START {}", scenario.getKey());
+				scenario.getValue().run();
+				PokeMine.LOGGER.info("E2E END {} after {} s", scenario.getKey(), (System.nanoTime() - start) / 1_000_000_000L);
+			} catch (Throwable t) {
+				PokeMine.LOGGER.error("E2E scenario {} crashed", scenario.getKey(), t);
+				failures.add(scenario.getKey());
+			}
+			run(() -> PokeMine.bot().stop());
+			if (get(() -> MC.level != null)) Game.speed(20);
+		}
+	}
+
+	private void check(String scenario, String what, boolean ok) {
+		PokeMine.LOGGER.info("E2E {} {}: {}", ok ? "PASS" : "FAIL", scenario, what);
+		if (!ok) {
+			failures.add(scenario + ": " + what);
+			screenshot("fail-" + scenario + "-" + failures.size());
+		}
+	}
+
+	// Helpers
+
+	private static void press(String key) {
+		run(() -> {
+			String text = net.minecraft.network.chat.Component.translatable(key).getString();
+			for (var child : Compat.screen().children()) {
+				if (child instanceof AbstractWidget widget && widget.getMessage().getString().equals(text)) {
+					//#if MC >= 26.4
+					((Button) widget).onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0, false));
+					//#elseif MC >= 1.21.9
+					//$$ ((Button) widget).onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0));
+					//#else
+					//$$ ((Button) widget).onPress();
+					//#endif
+					return;
+				}
+			}
+			throw new IllegalStateException("No button " + text);
+		});
+		sleep(200);
+	}
+
+	/** Moves to a new area and fills a box of 29 x 15 x 75 ahead of the player with a block. */
+	private void arena(String block) {
+		area++;
+		base = new BlockPos(area * 160, Y, 0);
+		command("gamemode spectator @a", "tp @a " + base.getX() + " " + (Y + 30) + " 0 0 0", "clear @a", "effect give @a instant_health 1 10 true", "effect give @a saturation 1 10 true");
+		sleep(2000);
+		until(20, () -> MC.level.getChunkSource().hasChunk((base.getX() + 24) >> 4, 1) && MC.level.getChunkSource().hasChunk((base.getX() - 24) >> 4, -2));
+		if (block != null) fill(-14, -5, -20, 14, 9, 54, block);
+	}
+
+	private String at(int x, int y, int z) {
+		return (base.getX() + x) + " " + (base.getY() + y) + " " + (base.getZ() + z);
+	}
+
+	private void fill(int x1, int y1, int z1, int x2, int y2, int z2, String block) {
+		command("fill " + at(x1, y1, z1) + " " + at(x2, y2, z2) + " " + block);
+	}
+
+	private void set(int x, int y, int z, String block) {
+		command("setblock " + at(x, y, z) + " " + block);
+	}
+
+	private void give(String... items) {
+		for (String item : items) command("give @a " + item);
+	}
+
+	/** Puts the player into a one by two hole at the start of the arena, looking south. */
+	private void enter(int x, int y, int z) {
+		fill(x, y, z, x, y + 1, z, "air");
+		command("effect clear @a", "gamemode survival @a", "tp @a " + (base.getX() + x) + ".5 " + (base.getY() + y) + " " + (base.getZ() + z) + ".5 0 0");
+		sleep(600);
+	}
+
+	private static Config fresh() {
+		Config defaults = new Config();
+		Config config = PokeMine.config();
+		run(() -> {
+			for (var field : Config.class.getFields()) {
+				try {
+					if (!java.lang.reflect.Modifier.isStatic(field.getModifiers()) && !field.getName().equals("noticeAccepted")) field.set(config, field.get(defaults));
+				} catch (IllegalAccessException e) {
+					throw new RuntimeException(e);
+				}
+			}
+			config.logOffAfterTime = false;
+			config.timeLimit = 0;
+		});
+		return config;
+	}
+
+	private static void begin() {
+		run(PokeMine::requestStart);
+		sleep(200);
+		if (get(() -> PokeMine.bot().state()) != Bot.State.WORKING) throw new IllegalStateException("Did not start: " + get(() -> String.valueOf(PokeMine.bot().whyNot())));
+	}
+
+	private static boolean finished(int seconds) {
+		return until(seconds, () -> PokeMine.bot().state() == Bot.State.OFF);
+	}
+
+	private static int count(String item) {
+		return get(() -> PokeMine.bot().inv.count(item));
+	}
+
+	private static String reason() {
+		return get(() -> PokeMine.bot().session().reason() == null ? "none" : PokeMine.bot().session().reason().getString());
+	}
+
+	private static int ore(String id) {
+		return get(() -> PokeMine.bot().session().ores().getOrDefault(id, 0));
+	}
+
+	private static boolean alive() {
+		return get(() -> MC.player != null && !MC.player.isDeadOrDying());
+	}
+
+	private void log(String scenario) {
+		PokeMine.LOGGER.info("E2E INFO {}: {} ores {} blocks {} mobs {} health {} status {} at {}", scenario, reason(), get(() -> PokeMine.bot().session().ores().toString()),
+			get(() -> PokeMine.bot().session().blocksMined()), get(() -> PokeMine.bot().session().mobsFought()), get(() -> MC.player == null ? -1 : MC.player.getHealth()), get(() -> PokeMine.bot().status().getString()),
+			get(() -> PokeMine.bot().feet().subtract(base == null ? BlockPos.ZERO : base).toShortString()));
+		PokeMine.LOGGER.info("E2E INFO {}: {}", scenario, get(() -> MC.player == null) ? "" : inventory());
+	}
+
+	private static String inventory() {
+		return get(() -> {
+			Map<String, Integer> all = new java.util.TreeMap<>();
+			for (int i = 0; i < 36; i++) {
+				var stack = PokeMine.bot().inv.get(i);
+				if (!stack.isEmpty()) all.merge(Compat.id(stack) + (stack.isDamaged() ? "~" + stack.getDamageValue() : ""), stack.getCount(), Integer::sum);
+			}
+			return all.toString();
+		});
+	}
+
+	/** What the area looks like from above, for finding out what went wrong. */
+	private void map(String scenario, int y, int z1, int z2) {
+		get(() -> {
+			for (int z = z1; z <= z2; z++) {
+				StringBuilder line = new StringBuilder();
+				for (int x = -8; x <= 8; x++) {
+					String id = Compat.id(MC.level.getBlockState(base.offset(x, y, z)).getBlock());
+					line.append(id.endsWith("air") ? '.' : id.equals("stone") ? '#' : id.charAt(0));
+				}
+				PokeMine.LOGGER.info("E2E INFO {}: {} z {}", scenario, line, z);
+			}
+			return true;
+		});
+	}
+
+	// Scenarios
+
+	private void ui() {
+		fresh();
+		arena("stone");
+		enter(0, 0, 0);
+		give("iron_pickaxe", "bread 16", "oak_log 8", "torch 32", "coal 12");
+		run(() -> MC.pauseGame(false));
+		sleep(400);
+		screenshot("pause");
+		press("pokemine.pause.off");
+		for (String page : new String[] {"home", "ores", "blocks", "tunnel", "tools", "safety", "timer"}) {
+			if (!page.equals("home")) press("pokemine.page." + page);
+			screenshot("page-" + page);
+		}
+		press("pokemine.page.home");
+		press("pokemine.mode.ores");
+		screenshot("page-home-blocks");
+		press("pokemine.mode.blocks");
+		press("pokemine.start");
+		check("ui", "the start button starts it", until(5, () -> PokeMine.bot().state() == Bot.State.WORKING && Compat.screen() == null));
+		sleep(1500);
+		run(() -> MC.pauseGame(false));
+		sleep(400);
+		press("pokemine.pause.working");
+		screenshot("page-home-running");
+		press("pokemine.stop");
+		check("ui", "the stop button stops it", get(() -> PokeMine.bot().state()) == Bot.State.OFF);
+		run(() -> Compat.setScreen(null));
+		run(() -> Compat.setScreen(new cc.noahwilliams.pokemine.gui.ServerScreen(null, "play.example.net")));
+		screenshot("server");
+		run(() -> Compat.setScreen(null));
+	}
+
+	/** Ores that only a poke hole can reach, a vein that leads away, one that is never uncovered, torches. */
+	private void ores() {
+		Config config = fresh();
+		arena("stone");
+		// Next to the end of a hole on the left, leading further away.
+		fill(5, 1, -13, 8, 1, -13, "iron_ore");
+		set(8, 2, -13, "iron_ore");
+		// Beside a hole on the right.
+		fill(-3, 1, -8, -3, 2, -7, "coal_ore");
+		// In the tunnel floor and ceiling.
+		set(0, -1, -9, "diamond_ore");
+		set(0, 2, -4, "lapis_ore");
+		// Never in the open, so it must stay.
+		set(3, 5, -10, "emerald_ore");
+		// Not wanted.
+		set(0, 0, -5, "redstone_ore");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "torch 16", "bread 8", "stone_sword", "cobblestone 32");
+		run(() -> {
+			config.ores.remove("redstone");
+			config.tunnelLength = 0;
+		});
+		int rate = Game.speed(60);
+		begin();
+		until(30, () -> ore("iron") > 1);
+		screenshot("ores");
+		until(rate > 20 ? 90 : 240, () -> PokeMine.bot().feet().getZ() - base.getZ() >= 3 || PokeMine.bot().state() == Bot.State.OFF);
+		log("ores");
+		map("ores", 1, -16, -5);
+		check("ores", "digs every hole four blocks deep", get(() -> {
+			for (int z = -16; z <= -1; z += 3) for (int x = -4; x <= 4; x++) if (!MC.level.getBlockState(base.offset(x, 1, z)).isAir()) return false;
+			return true;
+		}));
+		check("ores", "follows the iron vein", ore("iron") == 5);
+		check("ores", "mines the coal beside a hole", ore("coal") == 4);
+		check("ores", "mines the diamond in the floor", ore("diamond") == 1);
+		check("ores", "mines the lapis in the ceiling", ore("lapis") == 1);
+		check("ores", "does not see ores in solid rock", ore("emerald") == 0);
+		check("ores", "picks up what it mined", count("raw_iron") == 5 && count("coal") >= 4 && count("diamond") >= 1);
+		check("ores", "comes back to the tunnel and goes on", get(() -> PokeMine.bot().feet().getZ() - base.getZ() >= 3 && Math.abs(PokeMine.bot().feet().getX() - base.getX()) <= 9));
+		check("ores", "places torches", count("torch") < 16);
+		Game.speed(20);
+	}
+
+	/** Starts with a pickaxe that is nearly gone, a log and nothing else. */
+	private void tools() {
+		Config config = fresh();
+		arena("stone");
+		enter(0, 0, -16);
+		give(item("stone_pickaxe", 105), "oak_log 4", "bread 4", "coal 4", "raw_iron 6");
+		run(() -> config.toolReserve = 5);
+		int rate = Game.speed(60);
+		begin();
+		boolean made = until(rate > 20 ? 90 : 240, () -> PokeMine.bot().tools.pickaxeUses(true, false) > 200 && PokeMine.bot().inv.count("crafting_table") == 1 && PokeMine.bot().inv.count("furnace") >= 1);
+		log("tools");
+		check("tools", "smelts iron and makes an iron pickaxe, then packs up", made);
+		check("tools", "keeps the worn pickaxe", count("stone_pickaxe") >= 1);
+		int before = get(() -> PokeMine.bot().session().blocksMined());
+		check("tools", "goes on mining", until(20, () -> PokeMine.bot().session().blocksMined() > before + 5));
+		run(() -> PokeMine.bot().stop());
+		// Without wood it has to stop before the tool breaks.
+		command("clear @a");
+		give(item("stone_pickaxe", 118));
+		begin();
+		check("tools", "stops when no new tool can be made", finished(rate > 20 ? 40 : 90));
+		log("tools");
+		check("tools", "does not break the last tool", count("stone_pickaxe") == 1);
+		Game.speed(20);
+	}
+
+	/** Lava across the tunnel, an ore touching lava, a gravel pocket and a gap to bridge. */
+	private void lava() {
+		Config config = fresh();
+		arena("stone");
+		fill(-2, -1, -10, 2, 2, -9, "lava");
+		fill(-1, 2, -14, 1, 5, -14, "gravel");
+		fill(-6, -4, 0, 6, 3, 4, "air");
+		fill(-6, -5, 0, 6, -5, 4, "lava");
+		set(6, 1, -10, "diamond_ore");
+		set(7, 1, -10, "lava");
+		set(5, 1, -10, "air");
+		enter(0, 0, -17);
+		give("iron_pickaxe", "bread 8", "cobblestone 64");
+		run(() -> config.tunnelLength = 0);
+		int rate = Game.speed(60);
+		begin();
+		boolean across = until(rate > 20 ? 120 : 300, () -> PokeMine.bot().feet().getZ() - base.getZ() >= 8 || PokeMine.bot().state() == Bot.State.OFF);
+		log("lava");
+		check("lava", "goes around the lava and bridges the gap", across && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
+		check("lava", "is not hurt", get(() -> MC.player.getHealth() >= 18));
+		Game.speed(20);
+	}
+
+	/** A flooded cave in the way, and then a start at the bottom of a lake. */
+	private void water() {
+		Config config = fresh();
+		arena("stone");
+		fill(-4, -3, -10, 4, 3, -6, "water");
+		// An ore that holds the water back.
+		fill(6, 0, -15, 8, 3, -13, "water");
+		set(5, 1, -14, "iron_ore");
+		enter(0, 0, -17);
+		give("iron_pickaxe", "bread 8", "cobblestone 64");
+		run(() -> config.tunnelLength = 0);
+		Game.speed(60);
+		begin();
+		boolean past = until(75, () -> PokeMine.bot().feet().getZ() - base.getZ() >= 2 || PokeMine.bot().state() == Bot.State.OFF);
+		log("water");
+		check("water", "gets past a flooded cave", past && get(() -> PokeMine.bot().state() == Bot.State.WORKING && MC.player.getHealth() >= 18));
+		check("water", "mines an ore in front of water and closes the hole", ore("iron") == 1 && get(() -> !PokeMine.bot().terrain.water(base.offset(5, 1, -14)) && !PokeMine.bot().terrain.water(base.offset(1, 1, -14))));
+		fill(-5, -4, 10, 5, 4, 20, "water");
+		run(() -> PokeMine.bot().pause(null));
+		command("tp @a " + at(0, -4, 15));
+		sleep(500);
+		run(() -> {
+			PokeMine.bot().stop();
+			MC.player.setAirSupply(150);
+		});
+		check("water", "does not start under water", get(() -> PokeMine.bot().whyNot() != null));
+		Game.speed(20);
+	}
+
+	/** Cobblestone has to be smelted, because the pickaxe has no Silk Touch. */
+	private void stone() {
+		Config config = fresh();
+		arena("stone");
+		enter(0, 0, -10);
+		give("iron_pickaxe", "bread 8", "coal 16", "oak_log 6");
+		int rate = Game.speed(100);
+		int amount = rate > 20 ? 64 : 24;
+		run(() -> {
+			config.mode = Config.Mode.BLOCKS;
+			config.block = "stone";
+			config.blockAmount = amount;
+		});
+		begin();
+		until(60, () -> PokeMine.bot().status().getString().startsWith("Smelting"));
+		screenshot("smelting");
+		boolean done = finished(rate > 20 ? 150 : 320);
+		log("stone");
+		check("stone", "finishes by itself", done);
+		check("stone", "has " + amount + " stone", count("stone") >= amount);
+		check("stone", "takes the furnaces along", count("furnace") >= 1);
+		Game.speed(20);
+	}
+
+	private void silk() {
+		Config config = fresh();
+		arena("stone");
+		enter(0, 0, -10);
+		give(item("iron_pickaxe", 0), item("diamond_pickaxe", 0, "silk_touch 1", "efficiency 3"), "bread 8");
+		run(() -> {
+			config.mode = Config.Mode.BLOCKS;
+			config.block = "stone";
+			config.blockAmount = 64;
+		});
+		Game.speed(60);
+		begin();
+		boolean done = finished(120);
+		log("silk");
+		check("silk", "mines stone directly with Silk Touch", done && count("stone") >= 64 && count("furnace") == 0);
+		// The other way around: cobblestone must come from the pickaxe without it.
+		run(() -> {
+			config.block = "cobblestone";
+			config.blockAmount = 32;
+		});
+		int before = count("cobblestone");
+		begin();
+		done = finished(120);
+		log("silk");
+		check("silk", "mines cobblestone with the other pickaxe", done && count("cobblestone") >= before + 32);
+		Game.speed(20);
+	}
+
+	/** A patch that has to be found with poke holes, and two crafting steps. */
+	private void bricks() {
+		Config config = fresh();
+		arena("stone");
+		fill(3, 0, -8, 7, 3, -4, "tuff");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "bread 8", "torch 16");
+		boolean chain = get(() -> cc.noahwilliams.pokemine.data.BuildBlock.byId("tuff_bricks") != null);
+		run(() -> {
+			config.mode = Config.Mode.BLOCKS;
+			config.block = chain ? "tuff_bricks" : "tuff";
+			config.blockAmount = 32;
+		});
+		Game.speed(60);
+		begin();
+		boolean done = finished(180);
+		log("bricks");
+		check("bricks", "finds tuff and makes " + config.block, done && count(config.block) >= 32);
+		Game.speed(20);
+	}
+
+	private void sand() {
+		Config config = fresh();
+		arena(null);
+		fill(-20, -3, -20, 20, -1, 20, "stone");
+		fill(8, 0, 6, 14, 1, 13, "sand");
+		fill(9, 2, 8, 12, 2, 11, "sand");
+		fill(-20, 0, 3, 5, 1, 3, "stone");
+		command("effect clear @a", "gamemode survival @a", "tp @a " + base.getX() + ".5 " + Y + " 0.5 0 0");
+		sleep(500);
+		give("iron_shovel", "bread 8");
+		run(() -> {
+			config.mode = Config.Mode.BLOCKS;
+			config.block = "sand";
+			config.blockAmount = 64;
+		});
+		Game.speed(60);
+		begin();
+		sleep(3000);
+		screenshot("sand");
+		boolean done = finished(120);
+		log("sand");
+		check("sand", "walks to the sand and collects it", done && count("sand") >= 64);
+		run(() -> config.block = "packed_ice");
+		check("sand", "says what it cannot collect", get(() -> PokeMine.bot().whyNot() != null));
+		Game.speed(20);
+	}
+
+	private void mobs() {
+		Config config = fresh();
+		arena("stone");
+		fill(-4, 0, -14, 4, 2, 0, "air");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "iron_sword", "bread 8", "cobblestone 16");
+		run(() -> config.torches = false);
+		begin();
+		sleep(500);
+		command("summon zombie " + at(0, 0, -6), "summon skeleton " + at(3, 0, -4), "summon enderman " + at(-3, 0, -2));
+		sleep(1500);
+		screenshot("mobs");
+		boolean won = until(60, () -> PokeMine.bot().session().mobsFought() >= 2);
+		log("mobs");
+		check("mobs", "beats a zombie and a skeleton", won && alive());
+		command("kill @e[type=enderman]");
+	}
+
+	private void creepers() {
+		Config config = fresh();
+		arena("stone");
+		fill(-3, 0, -14, 3, 2, 4, "air");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "iron_sword", "bread 8", "cobblestone 16");
+		run(() -> config.torches = false);
+		begin();
+		int won = 0;
+		for (int i = 0; i < 4; i++) {
+			command("effect give @a instant_health 1 10 true");
+			BlockPos feet = get(() -> PokeMine.bot().feet());
+			command("summon creeper " + feet.getX() + " " + feet.getY() + " " + (feet.getZ() + 5));
+			int before = get(() -> PokeMine.bot().session().mobsFought());
+			if (until(20, () -> PokeMine.bot().session().mobsFought() > before)) won++;
+			PokeMine.LOGGER.info("E2E INFO creepers: {} won, health {}", won, get(() -> MC.player.getHealth()));
+			command("kill @e[type=creeper]");
+		}
+		log("creepers");
+		check("creepers", "beats most creepers before they explode", won >= 3 && alive());
+	}
+
+	private void food() {
+		fresh();
+		arena("stone");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "bread 8", "rotten_flesh 8");
+		command("effect give @a hunger 12 120 true");
+		until(30, () -> MC.player.getFoodData().getFoodLevel() < 12);
+		command("effect clear @a");
+		begin();
+		boolean ate = until(30, () -> MC.player.getFoodData().getFoodLevel() >= 15);
+		log("food");
+		check("food", "eats bread and leaves the rotten flesh", ate && count("bread") < 8 && count("rotten_flesh") == 8);
+	}
+
+	/** A full inventory: junk goes out first, then loot goes into the chest. */
+	private void chest() {
+		Config config = fresh();
+		arena("stone");
+		fill(1, 0, -14, 4, 2, -13, "iron_ore");
+		fill(1, 0, -12, 3, 0, -12, "diamond_ore");
+		fill(1, 1, -12, 3, 1, -12, "lapis_ore");
+		fill(1, 0, -11, 3, 1, -11, "redstone_ore");
+		fill(1, 0, -10, 3, 1, -10, "coal_ore");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "bread 8", "chest", "andesite 192", "raw_iron 832", "raw_copper 640", "raw_gold 320", "cobblestone 64", "torch 64");
+		run(() -> config.detour = 8);
+		Game.speed(60);
+		begin();
+		boolean stored = until(120, () -> !PokeMine.bot().session().chests().isEmpty() || PokeMine.bot().state() == Bot.State.OFF) && get(() -> !PokeMine.bot().session().chests().isEmpty());
+		log("chest");
+		check("chest", "throws out andesite", count("andesite") < 192);
+		check("chest", "fills a chest and remembers where it is", stored && count("raw_iron") + count("raw_copper") < 832 + 640);
+		Game.speed(20);
+	}
+
+	private void takeover() {
+		fresh();
+		arena("stone");
+		enter(0, 0, -16);
+		give("iron_pickaxe");
+		begin();
+		sleep(1000);
+		run(() -> MC.options.keyLeft.setDown(true));
+		check("takeover", "pauses when the player moves", until(3, () -> PokeMine.bot().state() == Bot.State.PAUSED));
+		run(() -> MC.options.keyLeft.setDown(false));
+		run(PokeMine::toggle);
+		check("takeover", "goes on after that", until(3, () -> PokeMine.bot().state() == Bot.State.WORKING));
+		sleep(500);
+		run(() -> MC.pauseGame(false));
+		sleep(500);
+		check("takeover", "waits while the pause screen is open", get(() -> PokeMine.bot().state() == Bot.State.WORKING && !PokeMine.bot().isWorking()));
+		run(() -> Compat.setScreen(null));
+		sleep(500);
+		check("takeover", "goes on when it closes", get(() -> PokeMine.bot().isWorking()));
+	}
+
+	/** Real terrain with caves: down from the surface to the diamond level and some minutes of mining. */
+	private void world() {
+		Config config = fresh();
+		base = spawn;
+		command("gamemode survival @a", "tp @a " + base.getX() + " " + base.getY() + " " + base.getZ(), "clear @a", "gamerule doMobSpawning true", "gamerule spawn_mobs true");
+		sleep(4000);
+		command( "effect clear @a", "effect give @a saturation 1 10 true", "effect give @a instant_health 1 10 true");
+		sleep(1500);
+		give("iron_pickaxe", "iron_pickaxe", "iron_sword", "bread 32", "oak_log 16", "torch 64", "cobblestone 64");
+		run(() -> {
+			config.level = Config.Level.BEST;
+			config.tunnelLength = 32;
+		});
+		int rate = Game.speed(80);
+		begin();
+		boolean down = until(rate > 20 ? 150 : 400, () -> PokeMine.bot().feet().getY() == -58 || PokeMine.bot().state() == Bot.State.OFF);
+		log("world");
+		check("world", "digs down to Y -58", down && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
+		sleep(20000);
+		screenshot("world");
+		boolean stopped = finished(rate > 20 ? 100 : 240);
+		log("world");
+		check("world", "keeps mining in real terrain", !stopped && alive() && get(() -> PokeMine.bot().session().blocksMined() > 200));
+		check("world", "finds ores", get(() -> PokeMine.bot().session().oreCount() > 0));
+		command("gamerule doMobSpawning false", "gamerule spawn_mobs false");
+		Game.speed(20);
+	}
+
+	private void health() {
+		fresh();
+		arena("stone");
+		enter(0, 0, -16);
+		give("iron_pickaxe");
+		begin();
+		sleep(500);
+		command("damage @p 15");
+		check("health", "leaves the world when health is low", until(20, () -> MC.level == null && Compat.screen() instanceof SummaryScreen));
+		screenshot("summary-health");
+		run(() -> Compat.setScreen(new TitleScreen()));
+		sleep(1000);
+	}
+
+	/** Pictures for the readme and the website. */
+	private void photos() {
+		Config config = fresh();
+		arena("deepslate");
+		fill(0, 0, -19, 0, 1, -8, "air");
+		for (int z = -18; z <= -8; z += 3) fill(-4, 1, z, 4, 1, z, "air");
+		for (int z = -14; z <= -9; z += 5) set(0, 0, z, "torch");
+		fill(-1, 0, -12, -1, 1, -12, "deepslate_redstone_ore");
+		set(1, 0, -13, "deepslate_iron_ore");
+		fill(0, 1, -7, 1, 2, -6, "deepslate_diamond_ore");
+		set(-1, 0, -8, "deepslate_gold_ore");
+		set(1, 0, -10, "deepslate_lapis_ore");
+		command("tp @a " + base.getX() + ".5 " + base.getY() + " " + (base.getZ() - 16) + ".5 0 0", "gamemode survival @a", "effect clear @a");
+		give(item("diamond_pickaxe", 300, "efficiency 4", "fortune 3", "unbreaking 3"), "iron_sword", "torch 48", "cooked_beef 24", "oak_log 16", "coal 18", "cobbled_deepslate 40", "raw_iron 7");
+		run(() -> {
+			config.timeLimit = 60;
+			config.logOffAfterTime = true;
+			MC.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.HIDDEN);
+		});
+		sleep(2000);
+		run(() -> MC.pauseGame(false));
+		sleep(400);
+		screenshot("photo-pause");
+		press("pokemine.pause.off");
+		screenshot("photo-home");
+		for (String page : new String[] {"ores", "blocks", "timer", "tools"}) {
+			press("pokemine.page." + page);
+			screenshot("photo-" + page);
+		}
+		run(() -> Compat.setScreen(null));
+		begin();
+		for (int i = 0; i < 40; i++) {
+			screenshot("photo-work-" + (i < 10 ? "0" : "") + i);
+			sleep(200);
+		}
+	}
+
+	private void timer() {
+		Config config = fresh();
+		arena("stone");
+		fill(-3, 1, -8, -3, 2, -7, "coal_ore");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "bread 8", "torch 16");
+		run(() -> {
+			config.timeLimit = 1;
+			config.logOffAfterTime = true;
+		});
+		begin();
+		boolean off = finished(75);
+		check("timer", "stops when the time is up", off && get(() -> PokeMine.bot().leavingIn()) >= 0);
+		screenshot("leaving");
+		int seconds = get(() -> PokeMine.bot().session().seconds());
+		check("timer", "after one minute, not sooner or later (" + seconds + " s)", seconds >= 60 && seconds <= 62);
+		check("timer", "logs off and shows the summary", until(20, () -> MC.level == null && Compat.screen() instanceof SummaryScreen));
+		screenshot("summary");
+	}
+}

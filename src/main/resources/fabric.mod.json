@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "pokemine",
+	"version": "${version}",
+	"name": "PokeMine",
+	"description": "Automatic poke-hole mining: digs a tunnel, pokes holes into the walls, detours for the ores you picked and comes back. Only for singleplayer and for servers that explicitly allow it.",
+	"authors": ["Noah Williams"],
+	"contact": {
+		"homepage": "https://pokemine.noahwilliams.cc",
+		"sources": "https://github.com/Dalexen/PokeMine",
+		"issues": "https://github.com/Dalexen/PokeMine/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/pokemine/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["cc.noahwilliams.pokemine.PokeMine"]
+	},
+	"mixins": ["pokemine.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "${mc}",
+		"java": ">=${java}",
+		"fabric-api": "*"
+	}
+}

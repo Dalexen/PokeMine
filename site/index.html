@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokeMine: automatic poke-hole mining for Minecraft</title>
+<meta name="description" content="A Fabric mod for Minecraft 1.20 to 26.4.1 that digs a poke-hole tunnel, mines the ores it uncovers and goes back to where it was.">
+<link rel="canonical" href="https://pokemine.noahwilliams.cc/">
+<meta property="og:title" content="PokeMine">
+<meta property="og:description" content="Automatic poke-hole mining for Minecraft 1.20 to 26.4.1, on Fabric.">
+<meta property="og:url" content="https://pokemine.noahwilliams.cc/">
+<meta property="og:image" content="https://pokemine.noahwilliams.cc/img/tunnel.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#121418">
+<link rel="icon" type="image/png" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#top"><img src="img/icon.png" width="28" height="28" alt=""> PokeMine</a>
+  <nav>
+    <a href="#features">Features</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/Dalexen/PokeMine">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div class="intro">
+    <h1>Poke-hole mining, done for you</h1>
+    <p class="lead">PokeMine digs a tunnel, pokes holes into both walls, mines every ore it uncovers, then goes back and carries on. It makes its own tools and logs off when time is up.</p>
+    <div class="get">
+      <label for="version">Minecraft</label>
+      <select id="version"></select>
+      <a class="button" id="download" href="https://github.com/Dalexen/PokeMine/releases/latest">Download</a>
+    </div>
+    <p class="fine">Client-side, for Fabric. Also needs <a href="https://modrinth.com/mod/fabric-api">Fabric API</a>. Free and open source.</p>
+  </div>
+  <figure class="model">
+    <canvas id="mine" role="img" aria-label="Top-down animation of PokeMine digging a tunnel with poke holes and mining the ores it finds"></canvas>
+    <figcaption>
+      <label>Hole <output id="spacing-out">every 3 blocks</output><input type="range" id="spacing" min="2" max="8" value="3"></label>
+      <label>Hole <output id="depth-out">4 blocks deep</output><input type="range" id="depth" min="1" max="5" value="4"></label>
+      <p id="stat"></p>
+    </figcaption>
+  </figure>
+</section>
+
+<section class="notice" aria-labelledby="notice">
+  <h2 id="notice">Only use it where it is allowed</h2>
+  <p>Use PokeMine offline in your own worlds, or on servers that explicitly say automatic mining is allowed. Most servers count it as cheating and ban for it. You use it at your own risk. The mod says so when you first start it, and asks again on every new server.</p>
+</section>
+
+<section id="features">
+  <div class="row">
+    <div>
+      <h2>Mines ores without X-ray</h2>
+      <p>PokeMine only reacts to ores that are out in the open, just like you would. When it sees one you want, it leaves the tunnel, follows the whole vein, picks everything up and walks back to the exact block it left.</p>
+      <ul>
+        <li>Choose which of the 11 ores to collect</li>
+        <li>Stay on your level, or go to the best one for your ores by staircase</li>
+        <li>Set the hole spacing and depth, tunnel length and how far it may wander</li>
+      </ul>
+    </div>
+    <img src="img/tunnel.webp" width="1280" height="720" loading="lazy" alt="PokeMine working in a torch-lit tunnel, with its status in the corner of the screen">
+  </div>
+
+  <div class="row flip">
+    <div>
+      <h2>Runs from the pause screen</h2>
+      <p>Press Escape and there is a PokeMine button. Start, stop and set everything up there. In the game, <kbd>K</kbd> starts and pauses it and <kbd>J</kbd> opens the menu. Press any movement key to take over.</p>
+    </div>
+    <img src="img/home.webp" width="1280" height="720" loading="lazy" alt="The PokeMine menu with the chosen ores, a start button and a list of the supplies you have with you">
+  </div>
+
+  <div class="row">
+    <div>
+      <h2>Collects building blocks</h2>
+      <p>Pick one of more than 50 blocks, such as stone, tuff bricks, sand, glass or deepslate tiles, and say how many. PokeMine finds the raw block, then smelts and crafts it.</p>
+      <p>It checks your tools first. With Silk Touch it takes stone directly. Without it, PokeMine collects cobblestone and smelts that.</p>
+    </div>
+    <img src="img/blocks.webp" width="1280" height="720" loading="lazy" alt="The Blocks page, a grid of building blocks with an amount slider">
+  </div>
+
+  <div class="more">
+    <div><h3>Makes its own tools</h3><p>Before a pickaxe breaks, it is put away and a new one is crafted from the wood you bring. Iron is smelted if there is coal.</p></div>
+    <div><h3>Fights and eats</h3><p>Defends you with your best weapon, backs away from creepers and eats when you are hungry.</p></div>
+    <div><h3>Lights the way</h3><p>Places torches at the light level you choose, and crafts more. You can turn this off.</p></div>
+    <div><h3>Stops on time</h3><p>Set a time limit. When it is up, PokeMine turns off, gives you five seconds to cancel, then saves and logs off.</p></div>
+    <div><h3>Keeps you alive</h3><p>Stays away from lava and deep water, bridges caves, and logs off at low health or when a Warden is near.</p></div>
+    <div><h3>Deals with a full inventory</h3><p>Throws out junk, then puts the loot into chests you brought. The summary tells you where they are.</p></div>
+  </div>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <ol>
+    <li>Install <a href="https://fabricmc.net/use/installer/">Fabric</a> for your Minecraft version.</li>
+    <li>Put <a href="https://modrinth.com/mod/fabric-api">Fabric API</a> for the same version in your <code>mods</code> folder.</li>
+    <li>Download PokeMine for your version and put it there too. All files are on the <a href="https://github.com/Dalexen/PokeMine/releases">releases page</a>.</li>
+    <li>Start the game, read the notice, and open a world. Bring a pickaxe, some logs, coal and food.</li>
+  </ol>
+</section>
+</main>
+
+<footer>
+  <p>PokeMine is MIT licensed. <a href="https://github.com/Dalexen/PokeMine">Source code</a> · <a href="https://github.com/Dalexen/PokeMine/releases">Releases</a> · <a href="https://github.com/Dalexen/PokeMine/issues">Report a problem</a></p>
+  <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+</footer>
+<script src="downloads.js"></script>
+<script src="mine.js"></script>
+</body>
+</html>

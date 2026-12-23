@@ -1,0 +1,10 @@
+{
+	"schemaVersion": 1,
+	"id": "pokemine-e2e",
+	"version": "1.0.0",
+	"name": "PokeMine end-to-end test",
+	"environment": "client",
+	"entrypoints": { "client": ["cc.noahwilliams.pokemine.e2e.EndToEnd"] },
+	"mixins": ["pokemine-e2e.mixins.json"],
+	"depends": { "pokemine": "*" }
+}
