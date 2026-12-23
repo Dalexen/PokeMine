@@ -20,6 +20,10 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 final class Game {
 	static final Minecraft MC = Minecraft.getInstance();
 
+	/** Counts client ticks. */
+	static volatile int ticks;
+	private static int wanted = 20;
+
 	private Game() {}
 
 	/** Runs something on the client thread and waits for it. */
@@ -61,10 +65,14 @@ final class Game {
 		}
 	}
 
-	/** Waits until something is true on the client thread. Returns whether it was in time. */
+	/**
+	 * Waits until something is true on the client thread. Returns whether it was in time. The time is counted in game
+	 * ticks at the speed that was asked for, because old versions and slow computers do not get that fast.
+	 */
 	static boolean until(int seconds, BooleanSupplier what) {
-		long end = System.nanoTime() + seconds * 1_000_000_000L;
-		while (System.nanoTime() < end) {
+		int last = ticks + seconds * wanted;
+		long end = System.nanoTime() + seconds * 8_000_000_000L;
+		while (ticks < last && System.nanoTime() < end) {
 			// Tasks can get lost when the world closes.
 			try {
 				if (MC.submit(what::getAsBoolean).get(5, TimeUnit.SECONDS)) return true;
@@ -185,6 +193,7 @@ final class Game {
 
 	/** Makes the game run faster where Minecraft can. */
 	static int speed(int rate) {
+		wanted = rate;
 		//#if MC >= 1.20.3
 		command("tick rate " + rate);
 		Speed.rate = rate;

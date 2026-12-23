@@ -75,6 +75,7 @@ public final class EndToEnd implements ClientModInitializer {
 			Runtime.getRuntime().halt(failures.isEmpty() ? 0 : 1);
 		}, "e2e");
 		thread.setDaemon(true);
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> Game.ticks++);
 		thread.start();
 	}
 
@@ -305,11 +306,11 @@ public final class EndToEnd implements ClientModInitializer {
 			config.ores.remove("redstone");
 			config.tunnelLength = 0;
 		});
-		int rate = Game.speed(60);
+		Game.speed(60);
 		begin();
 		until(30, () -> ore("iron") > 1);
 		screenshot("ores");
-		until(rate > 20 ? 90 : 240, () -> PokeMine.bot().feet().getZ() - base.getZ() >= 3 || PokeMine.bot().state() == Bot.State.OFF);
+		until(90, () -> PokeMine.bot().feet().getZ() - base.getZ() >= 3 || PokeMine.bot().state() == Bot.State.OFF);
 		log("ores");
 		map("ores", 1, -16, -5);
 		check("ores", "digs every hole four blocks deep", get(() -> {
@@ -334,9 +335,9 @@ public final class EndToEnd implements ClientModInitializer {
 		enter(0, 0, -16);
 		give(item("stone_pickaxe", 105), "oak_log 4", "bread 4", "coal 4", "raw_iron 6");
 		run(() -> config.toolReserve = 5);
-		int rate = Game.speed(60);
+		Game.speed(60);
 		begin();
-		boolean made = until(rate > 20 ? 90 : 240, () -> PokeMine.bot().tools.pickaxeUses(true, false) > 200 && PokeMine.bot().inv.count("crafting_table") == 1 && PokeMine.bot().inv.count("furnace") >= 1);
+		boolean made = until(90, () -> PokeMine.bot().tools.pickaxeUses(true, false) > 200 && PokeMine.bot().inv.count("crafting_table") == 1 && PokeMine.bot().inv.count("furnace") >= 1);
 		log("tools");
 		check("tools", "smelts iron and makes an iron pickaxe, then packs up", made);
 		check("tools", "keeps the worn pickaxe", count("stone_pickaxe") >= 1);
@@ -347,7 +348,7 @@ public final class EndToEnd implements ClientModInitializer {
 		command("clear @a");
 		give(item("stone_pickaxe", 118));
 		begin();
-		check("tools", "stops when no new tool can be made", finished(rate > 20 ? 40 : 90));
+		check("tools", "stops when no new tool can be made", finished(40));
 		log("tools");
 		check("tools", "does not break the last tool", count("stone_pickaxe") == 1);
 		Game.speed(20);
@@ -367,9 +368,9 @@ public final class EndToEnd implements ClientModInitializer {
 		enter(0, 0, -17);
 		give("iron_pickaxe", "bread 8", "cobblestone 64");
 		run(() -> config.tunnelLength = 0);
-		int rate = Game.speed(60);
+		Game.speed(60);
 		begin();
-		boolean across = until(rate > 20 ? 120 : 300, () -> PokeMine.bot().feet().getZ() - base.getZ() >= 8 || PokeMine.bot().state() == Bot.State.OFF);
+		boolean across = until(120, () -> PokeMine.bot().feet().getZ() - base.getZ() >= 8 || PokeMine.bot().state() == Bot.State.OFF);
 		log("lava");
 		check("lava", "goes around the lava and bridges the gap", across && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
 		check("lava", "is not hurt", get(() -> MC.player.getHealth() >= 18));
@@ -421,7 +422,7 @@ public final class EndToEnd implements ClientModInitializer {
 		begin();
 		until(60, () -> PokeMine.bot().status().getString().startsWith("Smelting"));
 		screenshot("smelting");
-		boolean done = finished(rate > 20 ? 150 : 320);
+		boolean done = finished(150);
 		log("stone");
 		check("stone", "finishes by itself", done);
 		check("stone", "has " + amount + " stone", count("stone") >= amount);
@@ -614,14 +615,14 @@ public final class EndToEnd implements ClientModInitializer {
 			config.level = Config.Level.BEST;
 			config.tunnelLength = 32;
 		});
-		int rate = Game.speed(80);
+		Game.speed(80);
 		begin();
-		boolean down = until(rate > 20 ? 150 : 400, () -> PokeMine.bot().feet().getY() == -58 || PokeMine.bot().state() == Bot.State.OFF);
+		boolean down = until(150, () -> PokeMine.bot().feet().getY() == -58 || PokeMine.bot().state() == Bot.State.OFF);
 		log("world");
 		check("world", "digs down to Y -58", down && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
 		sleep(20000);
 		screenshot("world");
-		boolean stopped = finished(rate > 20 ? 100 : 240);
+		boolean stopped = finished(100);
 		log("world");
 		check("world", "keeps mining in real terrain", !stopped && alive() && get(() -> PokeMine.bot().session().blocksMined() > 200));
 		check("world", "finds ores", get(() -> PokeMine.bot().session().oreCount() > 0));
