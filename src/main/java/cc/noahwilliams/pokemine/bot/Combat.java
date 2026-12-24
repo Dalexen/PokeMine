@@ -73,6 +73,7 @@ public final class Combat {
 				if (nearest == null || entity.distanceToSqr(player) < nearest.distanceToSqr(player)) nearest = entity;
 			}
 			if (nearest != target) engaged = 0;
+			if (nearest != null && nearest != target) bot.debug("{} Fighting {} at {}, {} away", bot.ticks(), Compat.id(nearest), nearest.position(), gap(player, nearest));
 			target = nearest;
 		}
 		if (target == null) return false;
@@ -91,6 +92,7 @@ public final class Combat {
 
 		double distance = gap(player, target);
 		if (target instanceof Creeper creeper && creeper.getSwellDir() > 0) {
+			bot.debug("{} Creeper hisses {} away at {}, player at {}", bot.ticks(), distance, target.position(), player.position());
 			bot.look.at(player, target.getEyePosition());
 			step(player, 2 * player.getX() - target.getX(), 2 * player.getZ() - target.getZ());
 			// Hitting it also pushes it back.
