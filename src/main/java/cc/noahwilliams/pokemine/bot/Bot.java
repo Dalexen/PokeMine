@@ -77,6 +77,9 @@ public final class Bot {
 	private float lastHealth;
 	private Component leaveReason;
 	private boolean oldPauseOnLostFocus, fighting, suspended;
+	/** Where to step back to after stopping at the edge of a deep drop, or null, and for how many more ticks to try. */
+	private BlockPos retreat;
+	private int retreatTicks;
 
 	public State state() {
 		return state;
@@ -170,6 +173,7 @@ public final class Bot {
 
 	private void work() {
 		state = State.WORKING;
+		retreat = null;
 		suspended = false;
 		lastNanos = System.nanoTime();
 		oldPauseOnLostFocus = mc.options.pauseOnLostFocus;
@@ -200,11 +204,51 @@ public final class Bot {
 		if (state != State.OFF) finish(Ending.USER, "user");
 	}
 
-	/** Lets go of all keys and gives the player back their settings. */
+	/** Lets go of all keys, as soon as that is safe, and gives the player back their settings. */
 	private void letGo() {
-		controls.releaseAll();
+		holdStill();
 		mc.options.pauseOnLostFocus = oldPauseOnLostFocus;
 		if (mc.gameMode != null) mc.gameMode.stopDestroyBlock();
+	}
+
+	/**
+	 * Lets go of all keys. A player who is sneaking at the edge of a block, for example to build a bridge, would slip
+	 * off without the sneak key. They go back to the middle of the block first.
+	 */
+	private void holdStill() {
+		if (retreat == null) {
+			retreat = mc.player == null ? null : ledge(mc.player);
+			retreatTicks = 40;
+		}
+		if (retreat == null) controls.releaseAll();
+		else stepBack(mc.player);
+	}
+
+	private void stepBack(LocalPlayer player) {
+		controls.reset();
+		if (retreatTicks-- <= 0 || controls.center(player, retreat, 0.25)) {
+			retreat = null;
+			controls.releaseAll();
+			return;
+		}
+		controls.sneak = true;
+		controls.apply();
+	}
+
+	/** The block that holds the player when there is a deep drop or lava below the middle of the player, or null. */
+	private BlockPos ledge(LocalPlayer player) {
+		if (!player.onGround()) return null;
+		BlockPos feet = feet();
+		for (int down = 1; down <= 4; down++) {
+			BlockPos below = feet.below(down);
+			if (terrain.floor(below) || terrain.water(below)) return null;
+			if (terrain.lava(below)) break;
+		}
+		BlockPos best = null;
+		for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-1, 0, -1), feet.offset(1, 0, 1))) {
+			if (terrain.floor(pos.below()) && (best == null || pos.distToCenterSqr(player.position()) < best.distToCenterSqr(player.position()))) best = pos.immutable();
+		}
+		return best;
 	}
 
 	private void stopTasks() {
@@ -254,6 +298,8 @@ public final class Bot {
 				stopTasks();
 				session.reason = Component.translatable("pokemine.end.left");
 			}
+			if (retreat != null) controls.releaseAll();
+			retreat = null;
 			leaveTicks = -1;
 			return;
 		}
@@ -261,7 +307,10 @@ public final class Bot {
 			Compat.leaveWorld(Component.translatable("pokemine.chat.left", leaveReason), new SummaryScreen(session));
 			return;
 		}
-		if (state != State.WORKING) return;
+		if (state != State.WORKING) {
+			if (retreat != null) stepBack(mc.player);
+			return;
+		}
 
 		LocalPlayer player = mc.player;
 		long now = System.nanoTime();
@@ -273,7 +322,7 @@ public final class Bot {
 		}
 		lastNanos = now;
 		if (suspended || paused) {
-			controls.releaseAll();
+			holdStill();
 			// The game goes on behind the screen, and so do its dangers and the time limit.
 			if (!paused) watch(player);
 			return;
@@ -282,9 +331,13 @@ public final class Bot {
 			pause(Component.translatable("pokemine.chat.takeover"));
 			return;
 		}
+		retreat = null;
 		controls.reset();
 		if (watch(player) && surroundingsLoaded()) act(player);
-		if (state == State.WORKING) controls.apply();
+		if (state != State.WORKING) return;
+		// Fighting or eating may come up in the middle of a bridge.
+		if (!controls.sneak && ledge(player) != null) controls.sneak = true;
+		controls.apply();
 	}
 
 	/** Whether a screen is open that PokeMine did not open itself. Chat is fine. */

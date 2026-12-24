@@ -59,6 +59,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("sand", this::sand);
 		scenarios.put("mobs", this::mobs);
 		scenarios.put("creepers", this::creepers);
+		scenarios.put("edge", this::edge);
 		scenarios.put("food", this::food);
 		scenarios.put("chest", this::chest);
 		scenarios.put("takeover", this::takeover);
@@ -810,6 +811,44 @@ public final class EndToEnd implements ClientModInitializer {
 	}
 
 	/** Plays on the world of {@link #host}, as on any server. */
+	/** Stops in different ways while the player sneaks at the edge of a bridge, high above the ground. */
+	private void edge() {
+		for (String how : new String[] {"stop", "pause", "menu", "time"}) {
+			Config config = fresh();
+			arena("stone");
+			fill(-14, -5, -12, 14, 9, 54, "air");
+			enter(0, 0, -16);
+			give("iron_pickaxe", "bread 8", "cobblestone 64");
+			run(() -> config.torches = false);
+			begin();
+			// Far out over the edge, and still on the way out.
+			boolean out = until(60, () -> {
+				boolean now = MC.player.onGround() && MC.player.isShiftKeyDown() && over() > 0.6;
+				if (now) switch (how) {
+					case "stop" -> PokeMine.bot().stop();
+					case "pause" -> PokeMine.toggle();
+					case "menu" -> Compat.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(MC.player));
+					default -> PokeMine.bot().finish(Bot.Ending.TIME, "time");
+				}
+				return now;
+			});
+			sleep(3000);
+			check("edge", "does not fall off a bridge after \"" + how + "\"", out && get(() -> MC.player.getY() > Y - 0.5));
+			if (how.equals("menu")) {
+				run(() -> MC.player.closeContainer());
+				check("edge", "goes on after the menu", until(30, () -> PokeMine.bot().feet().getZ() - base.getZ() > -8) && get(() -> MC.player.getY() > Y - 0.5));
+			}
+			run(() -> PokeMine.bot().stop());
+		}
+	}
+
+	/** How far the player is from the middle of the block that holds them, along the way to the south, or 0. */
+	private double over() {
+		BlockPos feet = PokeMine.bot().feet();
+		if (!MC.level.getBlockState(feet.below()).isAir()) return 0;
+		return MC.player.getZ() - feet.getZ() + 0.5;
+	}
+
 	private static final String DEMO = "PokeMine test";
 	private static final List<String> KIT = List.of("iron_pickaxe", "iron_sword", "bread", "oak_log", "torch");
 
