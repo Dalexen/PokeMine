@@ -25,6 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Player;
@@ -277,7 +278,7 @@ public final class Bot {
 			return;
 		}
 		controls.reset();
-		if (watch(player)) act(player);
+		if (watch(player) && surroundingsLoaded()) act(player);
 		if (state == State.WORKING) controls.apply();
 	}
 
@@ -295,6 +296,13 @@ public final class Bot {
 	/** Tells the bot that a task is about to open a menu. */
 	public void expectMenu() {
 		menuTicks = 40;
+	}
+
+	/** Right after joining or teleporting, the world around the player may still be on its way. */
+	private boolean surroundingsLoaded() {
+		BlockPos feet = feet();
+		for (Direction d : Direction.Plane.HORIZONTAL) if (!terrain.loaded(feet.relative(d, 12))) return false;
+		return true;
 	}
 
 	/** Checks everything that can end the session. Returns whether to go on. */
@@ -591,7 +599,7 @@ public final class Bot {
 			if (mc.level.dimension() == Level.NETHER) level = config.ores.contains("ancient_debris") ? 14 : null;
 			else if (overworld && building == null) level = bestLevel(config);
 		}
-		if (level == null && overworld && mc.level.getBrightness(LightLayer.SKY, feet()) > 0) {
+		if (level == null && overworld && mc.level.getBrightness(LightLayer.SKY, feet()) > 7) {
 			// On the surface a tunnel would only lead through the open.
 			level = feet - 14;
 		}

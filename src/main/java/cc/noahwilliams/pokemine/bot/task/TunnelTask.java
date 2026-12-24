@@ -26,7 +26,7 @@ public final class TunnelTask extends Task {
 	private Direction shift;
 	private final Integer level;
 	private boolean onLevel;
-	private int length, failures, turnFailures;
+	private int length, failures, turnFailures, levelFailures;
 	private int holesDone;
 	private int lastScan = -1, scanWait;
 
@@ -103,7 +103,7 @@ public final class TunnelTask extends Task {
 		boolean ok = child == Result.SUCCESS;
 		switch (done) {
 			case LEVEL -> {
-				if (!ok) bot.finish(Bot.Ending.STUCK, "level");
+				if (!ok && ++levelFailures >= 3) bot.finish(Bot.Ending.STUCK, "level");
 			}
 			case RETURN -> {
 				// The way back is gone, so the tunnel goes on from here.
