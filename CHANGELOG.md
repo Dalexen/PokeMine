@@ -8,7 +8,7 @@
 - Digs with the cheapest pickaxe that does the job. Iron, diamond and enchanted pickaxes are kept for the ores that need them
 - Makes stone pickaxes, or a wooden one to start with, before it wears out better ones. It also makes an iron pickaxe to spare a diamond one. You can turn all of this off with **Save good pickaxes** on the Tools page
 - Leaves stairs that you can walk back up. Before, it often dug a shaft that was too steep to climb
-- If there is no safe way to the best level, it mines where it got to
+- If there is no safe way to the best level, it mines where it got to. If there is nothing but lava around it there, it goes back up a little
 - In the Nether, only goes down to ancient debris if you have a pickaxe that can mine it
 - Throws out worn stone pickaxes when the inventory is full
 - Gets over gaps next to soul sand and mud, and no longer tries the same thing again and again when it is stuck
