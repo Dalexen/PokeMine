@@ -69,9 +69,11 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("photos", this::photos);
 		scenarios.put("host", this::host);
 		scenarios.put("join", this::join);
+		scenarios.put("demo", this::demo);
+		scenarios.put("look", this::look);
 		Thread thread = new Thread(() -> {
 			try {
-				test(wanted.equals("all") ? scenarios.keySet().stream().filter(name -> !Set.of("photos", "host", "join").contains(name)).collect(java.util.stream.Collectors.toSet()) : Set.of(wanted.split(",")));
+				test(wanted.equals("all") ? scenarios.keySet().stream().filter(name -> !Set.of("photos", "host", "join", "demo", "look").contains(name)).collect(java.util.stream.Collectors.toSet()) : Set.of(wanted.split(",")));
 			} catch (Throwable t) {
 				PokeMine.LOGGER.error("E2E crashed", t);
 				failures.add("crash");
@@ -102,7 +104,7 @@ public final class EndToEnd implements ClientModInitializer {
 		for (var scenario : scenarios.entrySet()) {
 			if (!wanted.contains(scenario.getKey())) continue;
 			try {
-				if (get(() -> MC.level == null) && !scenario.getKey().equals("join")) {
+				if (get(() -> MC.level == null) && !Set.of("join", "demo", "look").contains(scenario.getKey())) {
 					Game.createWorld("e2e-" + System.currentTimeMillis());
 					spawn = get(() -> MC.player.blockPosition());
 					command("gamerule doDaylightCycle false", "gamerule advance_time false", "gamerule doMobSpawning false", "gamerule spawn_mobs false",
@@ -808,6 +810,142 @@ public final class EndToEnd implements ClientModInitializer {
 	}
 
 	/** Plays on the world of {@link #host}, as on any server. */
+	private static final String DEMO = "PokeMine test";
+	private static final List<String> KIT = List.of("iron_pickaxe", "iron_sword", "bread", "oak_log", "torch");
+
+	/** Everything in the inventory that is not part of what the player started with. */
+	private static Map<String, Integer> gained() {
+		return get(() -> {
+			Map<String, Integer> all = new java.util.TreeMap<>();
+			for (int i = 0; i < 36; i++) {
+				var stack = PokeMine.bot().inv.get(i);
+				if (!stack.isEmpty() && !KIT.contains(Compat.id(stack))) all.merge(Compat.id(stack), stack.getCount(), Integer::sum);
+			}
+			return all;
+		});
+	}
+
+	private static Map<String, Integer> contents(BlockPos... chests) {
+		var server = MC.getSingleplayerServer();
+		return server.submit(() -> {
+			Map<String, Integer> all = new java.util.TreeMap<>();
+			for (BlockPos pos : chests) {
+				if (!(server.overworld().getBlockEntity(pos) instanceof net.minecraft.world.Container chest)) continue;
+				for (int i = 0; i < chest.getContainerSize(); i++) if (!chest.getItem(i).isEmpty()) all.merge(Compat.id(chest.getItem(i)), chest.getItem(i).getCount(), Integer::sum);
+			}
+			return all;
+		}).join();
+	}
+
+	private static BlockPos ground(BlockPos at) {
+		return MC.level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at);
+	}
+
+	private static boolean fitsChest(BlockPos pos) {
+		return MC.level.getFluidState(pos).isEmpty() && MC.level.getBlockState(pos).canBeReplaced() && MC.level.getBlockState(pos.above()).getCollisionShape(MC.level, pos.above()).isEmpty()
+			&& MC.level.getBlockState(pos.below()).isFaceSturdy(MC.level, pos.below(), net.minecraft.core.Direction.UP);
+	}
+
+	/** The western half of the nearest place for a large chest with room in front of it. */
+	private static BlockPos chestSpot(BlockPos spawn) {
+		BlockPos best = null;
+		for (int x = -8; x <= 8; x++) {
+			for (int z = -8; z <= 8; z++) {
+				BlockPos west = ground(spawn.offset(x, 0, z)), east = ground(west.east()), front = ground(west.south());
+				if (west.getY() != east.getY() || west.getY() != front.getY() || !fitsChest(west) || !fitsChest(east) || !fitsChest(front)) continue;
+				if (best == null || west.distSqr(spawn) < best.distSqr(spawn)) best = west;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * Mines down from the spawn of a new world with a random seed, then puts everything it got into a chest there.
+	 * The world stays in the saves folder of the run.
+	 */
+	private void demo() {
+		Config config = fresh();
+		Game.createWorld(DEMO, net.minecraft.world.level.levelgen.WorldOptions.randomSeed());
+		sleep(5000);
+		base = get(Game::worldSpawn);
+		String top = "execute positioned " + base.getX() + ".5 0 " + base.getZ() + ".5 positioned over motion_blocking_no_leaves run tp @a ~ ~ ~ 0 0";
+		command(top);
+		sleep(3000);
+		until(60, () -> MC.player.onGround());
+		BlockPos start = get(() -> MC.player.blockPosition());
+		PokeMine.LOGGER.info("E2E INFO demo: world spawn {}, start {}, seed {}", base.toShortString(), start.toShortString(), MC.getSingleplayerServer().overworld().getSeed());
+		give("iron_pickaxe", "iron_pickaxe", "iron_sword", "bread 32", "oak_log 16", "torch 64");
+		for (String part : new String[] {"head iron_helmet", "chest iron_chestplate", "legs iron_leggings", "feet iron_boots"}) command("item replace entity @a armor." + part.replace(" ", " with "));
+		screenshot("demo-start");
+		run(() -> {
+			config.level = Config.Level.BEST;
+			config.timeLimit = 7;
+			// Everything it finds goes into the chest at the end, so nothing is thrown out or left below.
+			config.dropJunk = false;
+			config.useChests = false;
+		});
+		Game.speed(60);
+		begin();
+		int lowest = start.getY();
+		for (int i = 0; i < 90 && get(() -> PokeMine.bot().state()) == Bot.State.WORKING; i++) {
+			sleep(5000);
+			lowest = Math.min(lowest, get(() -> MC.player == null ? 999 : MC.player.blockPosition().getY()));
+			if (i == 50) screenshot("demo-below");
+		}
+		Game.speed(20);
+		log("demo");
+		check("demo", "is alive when the time is up", get(() -> PokeMine.bot().state() == Bot.State.OFF && MC.player != null) && alive());
+		check("demo", "went down to Y " + lowest, lowest < -50);
+		check("demo", "found ores", get(() -> PokeMine.bot().session().oreCount() > 0));
+
+		command(top);
+		sleep(6000);
+		BlockPos west = get(() -> chestSpot(start));
+		BlockPos east = west.east();
+		command("setblock " + west.getX() + " " + west.getY() + " " + west.getZ() + " chest[facing=south,type=right]", "setblock " + east.getX() + " " + east.getY() + " " + east.getZ() + " chest[facing=south,type=left]",
+			"tp @a " + (west.getX() + 1) + " " + west.getY() + " " + (west.getZ() + 1) + ".6 180 45");
+		sleep(1500);
+		Map<String, Integer> gained = gained();
+		run(() -> MC.gameMode.useItemOn(MC.player, net.minecraft.world.InteractionHand.MAIN_HAND,
+			new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(west), net.minecraft.core.Direction.UP, west, false)));
+		check("demo", "opens the chest", until(10, () -> MC.player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu));
+		for (int i = 0; i < 36; i++) {
+			int slot = i;
+			run(() -> {
+				var stack = PokeMine.bot().inv.get(slot);
+				var menu = MC.player.containerMenu;
+				if (!stack.isEmpty() && !KIT.contains(Compat.id(stack))) Compat.click(menu.containerId, cc.noahwilliams.pokemine.bot.Inv.menuSlot(menu, MC.player, slot), 0, Compat.Click.QUICK_MOVE, MC.player);
+			});
+			sleep(100);
+		}
+		sleep(1000);
+		screenshot("demo-chest-open");
+		Map<String, Integer> inside = contents(west, east);
+		PokeMine.LOGGER.info("E2E INFO demo: chest at {} holds {}", west.toShortString(), inside);
+		check("demo", "everything it got is in the chest", inside.equals(gained) && gained().isEmpty() && !inside.isEmpty());
+		run(() -> MC.player.closeContainer());
+		command("tp @a " + (west.getX() + 1) + " " + west.getY() + " " + (west.getZ() + 3) + ".0 180 25");
+		sleep(2000);
+		screenshot("demo-chest");
+		leave();
+		check("demo", "saves the world and leaves it", get(() -> MC.level == null && MC.getSingleplayerServer() == null));
+	}
+
+	/** Opens the world of "demo" again, for example a copy given with -Pworld=PATH, and shows what is in it. */
+	private void look() {
+		fresh();
+		Game.openWorld(DEMO);
+		sleep(6000);
+		PokeMine.LOGGER.info("E2E INFO look: {} at {}, {} with {}", get(() -> MC.player.getName().getString()), get(() -> MC.player.blockPosition().toShortString()), get(() -> MC.gameMode.getPlayerMode().getName()), inventory());
+		BlockPos spawn = get(Game::worldSpawn);
+		BlockPos[] chests = get(() -> BlockPos.betweenClosedStream(spawn.offset(-10, -10, -10), spawn.offset(10, 10, 10)).map(BlockPos::immutable)
+			.filter(pos -> Compat.id(MC.level.getBlockState(pos).getBlock()).equals("chest")).toArray(BlockPos[]::new));
+		PokeMine.LOGGER.info("E2E INFO look: world spawn {}, chests at {} hold {}", spawn.toShortString(), java.util.Arrays.toString(chests), contents(chests));
+		check("look", "the chest at the world spawn is full of loot", chests.length == 2 && !contents(chests).isEmpty());
+		screenshot("look");
+		leave();
+	}
+
 	/** Joins the world of the "host" game. */
 	private void visit() {
 		for (int i = 0; i < 20 && get(() -> MC.player == null); i++) {

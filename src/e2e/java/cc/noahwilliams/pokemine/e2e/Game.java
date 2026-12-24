@@ -116,6 +116,10 @@ final class Game {
 	}
 
 	static void createWorld(String name) {
+		createWorld(name, 20261223L);
+	}
+
+	static void createWorld(String name, long seed) {
 		run(() -> {
 			//#if MC >= 26.1
 			var settings = new LevelSettings(name, GameType.SURVIVAL, new LevelSettings.DifficultySettings(Difficulty.NORMAL, false, false), true, WorldDataConfiguration.DEFAULT);
@@ -126,7 +130,7 @@ final class Game {
 			//#else
 			//$$ var settings = new LevelSettings(name, GameType.SURVIVAL, false, Difficulty.NORMAL, true, new net.minecraft.world.level.GameRules(), WorldDataConfiguration.DEFAULT);
 			//#endif
-			var options = new WorldOptions(20261223L, true, false);
+			var options = new WorldOptions(seed, true, false);
 			//#if MC >= 1.20.3
 			MC.createWorldOpenFlows().createFreshLevel(name, settings, options, WorldPresets::createNormalWorldDimensions, new TitleScreen());
 			//#else
@@ -134,6 +138,24 @@ final class Game {
 			//#endif
 		});
 		if (!until(180, () -> MC.player != null && MC.level != null && Compat.screen() == null)) throw new IllegalStateException("The world did not open");
+	}
+
+	/** Opens a world that is already in the saves folder. */
+	static void openWorld(String name) {
+		//#if MC >= 1.20.5
+		run(() -> MC.createWorldOpenFlows().openWorld(name, () -> {}));
+		//#else
+		//$$ if (true) throw new UnsupportedOperationException();
+		//#endif
+		if (!until(180, () -> MC.player != null && MC.level != null && Compat.screen() == null)) throw new IllegalStateException("The world did not open");
+	}
+
+	static net.minecraft.core.BlockPos worldSpawn() {
+		//#if MC >= 1.21.9
+		return MC.getSingleplayerServer().overworld().getRespawnData().pos();
+		//#else
+		//$$ return MC.getSingleplayerServer().overworld().getSharedSpawnPos();
+		//#endif
 	}
 
 	private static volatile long lag;

@@ -198,6 +198,7 @@ tasks.matching { it.name in ["runE2e", "runE2eJar"] }.configureEach {
 		def dir = file("build/run/${mcVersion}${runName}")
 		delete new File(dir, "config/pokemine.json"), new File(dir, "saves"), new File(dir, "shots")
 		dir.mkdirs()
+		if (findProperty("world")) copy { from findProperty("world"); into new File(dir, "saves/" + file(findProperty("world")).name) }
 		new File(dir, "options.txt").text = ["soundCategory_master:0.0", "pauseOnLostFocus:false", "onboardAccessibility:false", "tutorialStep:none", "skipMultiplayerWarning:true",
 			"joinedFirstServer:true", "renderDistance:6", "gamma:1.0", "simulationDistance:5", "guiScale:0", "maxFps:60", "enableVsync:false", "fullscreen:false"].join("\n") + "\n"
 	}
