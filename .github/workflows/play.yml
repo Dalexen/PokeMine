@@ -41,7 +41,7 @@ jobs:
         run: |
           # Maven Central turns some requests down when many jobs start at once.
           for wait in 20 60 120 0; do
-            ./gradlew e2eJars assemble "-Pmc=${{ matrix.minecraft }}" && exit 0
+            ./gradlew e2eJars assemble downloadAssets "-Pmc=${{ matrix.minecraft }}" && exit 0
             sleep $wait
           done
           exit 1

@@ -54,7 +54,7 @@ public final class StationTask extends Task {
 		Compat.swing(player, false);
 		opening = true;
 		tries++;
-		wait = 20;
+		wait = 20 + bot.lag();
 		return Result.RUNNING;
 	}
 

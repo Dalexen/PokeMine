@@ -136,6 +136,37 @@ final class Game {
 		if (!until(180, () -> MC.player != null && MC.level != null && Compat.screen() == null)) throw new IllegalStateException("The world did not open");
 	}
 
+	private static volatile long lag;
+
+	/** Holds back everything the server sends, like a server that is far away or overloaded. */
+	static void lag(int millis) {
+		lag = TimeUnit.MILLISECONDS.toNanos(millis);
+		run(() -> {
+			var connection = MC.getConnection().getConnection();
+			io.netty.channel.Channel channel = null;
+			for (var field : net.minecraft.network.Connection.class.getDeclaredFields()) {
+				if (field.getType() != io.netty.channel.Channel.class) continue;
+				try {
+					field.setAccessible(true);
+					channel = (io.netty.channel.Channel) field.get(connection);
+				} catch (IllegalAccessException e) {
+					throw new RuntimeException(e);
+				}
+			}
+			if (channel.pipeline().get("e2e_lag") != null) return;
+			channel.pipeline().addBefore(channel.pipeline().context(connection).name(), "e2e_lag", new io.netty.channel.ChannelInboundHandlerAdapter() {
+				private long last;
+
+				@Override
+				public void channelRead(io.netty.channel.ChannelHandlerContext context, Object message) {
+					// Never before what came earlier, also when the lag gets shorter.
+					last = Math.max(last + 1, System.nanoTime() + lag);
+					context.executor().schedule(() -> context.fireChannelRead(message), last - System.nanoTime(), TimeUnit.NANOSECONDS);
+				}
+			});
+		});
+	}
+
 	private static final int PORT = 25599;
 
 	static void openToLan() {

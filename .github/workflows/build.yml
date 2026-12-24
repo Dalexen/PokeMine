@@ -7,6 +7,9 @@ on:
 
 permissions:
   contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   versions:
@@ -24,6 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      max-parallel: 9
       matrix:
         minecraft: ${{ fromJSON(needs.versions.outputs.list) }}
     steps:
@@ -34,7 +38,7 @@ jobs:
           distribution: microsoft
       - run: |
           # Maven Central turns some requests down when many jobs start at once.
-          for wait in 20 60 120 0; do
+          for wait in 30 90 180 300 0; do
             ./gradlew build compileE2eJava "-Pmc=${{ matrix.minecraft }}" && exit 0
             sleep $wait
           done

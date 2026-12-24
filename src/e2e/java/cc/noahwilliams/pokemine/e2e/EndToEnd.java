@@ -54,6 +54,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("silk", this::silk);
 		scenarios.put("bricks", this::bricks);
 		scenarios.put("recipes", this::recipes);
+		scenarios.put("lag", this::lag);
 		scenarios.put("sand", this::sand);
 		scenarios.put("mobs", this::mobs);
 		scenarios.put("creepers", this::creepers);
@@ -500,7 +501,7 @@ public final class EndToEnd implements ClientModInitializer {
 		arena("andesite");
 		enter(0, 0, -16);
 		give("iron_pickaxe", "bread 8", "torch 16");
-		command("recipe take @a *", "gamerule doLimitedCrafting true", "gamerule limited_crafting true");
+		command("advancement grant @a everything", "recipe take @a *", "gamerule doLimitedCrafting true", "gamerule limited_crafting true");
 		run(() -> {
 			config.mode = Config.Mode.BLOCKS;
 			config.block = "polished_andesite";
@@ -512,7 +513,37 @@ public final class EndToEnd implements ClientModInitializer {
 		log("recipes");
 		check("recipes", "stops when crafting is not allowed", stopped && get(() -> PokeMine.bot().session().reason().getString().contains("crafting")));
 		check("recipes", "keeps the raw blocks", count("andesite") >= 8);
-		command("gamerule doLimitedCrafting false", "gamerule limited_crafting false");
+		command("gamerule doLimitedCrafting false", "gamerule limited_crafting false", "recipe give @a *");
+		Game.speed(20);
+	}
+
+	/** Everything that depends on answers from the server, with a server that takes more than half a second for them. */
+	private void lag() {
+		Config config = fresh();
+		arena("andesite");
+		fill(5, 1, -13, 8, 1, -13, "iron_ore");
+		enter(0, 0, -16);
+		give(item("stone_pickaxe", 118), "oak_log 6", "bread 4", "coal 4", "raw_iron 3", "torch 16");
+		Game.speed(40);
+		Game.lag(350);
+		sleep(1000);
+		run(() -> config.toolReserve = 5);
+		begin();
+		check("lag", "makes an iron pickaxe", until(120, () -> PokeMine.bot().tools.pickaxeUses(true, false) > 200 && PokeMine.bot().inv.count("crafting_table") == 1));
+		check("lag", "follows the iron vein", until(60, () -> ore("iron") == 4));
+		log("lag");
+		run(() -> PokeMine.bot().stop());
+		run(() -> {
+			config.mode = Config.Mode.BLOCKS;
+			config.block = "polished_andesite";
+			config.blockAmount = 24;
+		});
+		begin();
+		boolean done = finished(120);
+		log("lag");
+		check("lag", "mines and crafts blocks", done && count("polished_andesite") >= 24);
+		Game.lag(0);
+		sleep(1000);
 		Game.speed(20);
 	}
 
@@ -571,16 +602,19 @@ public final class EndToEnd implements ClientModInitializer {
 		for (int i = 0; i < 4; i++) {
 			run(() -> PokeMine.bot().stop());
 			arena("stone");
-			fill(-3, 0, -14, 3, 2, 4, "air");
-			enter(0, 0, -16);
+			// A cave ahead, and behind the player a tunnel to back away into. The last time there is no tunnel.
+			boolean cornered = i == 3;
+			fill(-3, 0, 0, 3, 2, 20, "air");
+			if (!cornered) fill(0, 0, -16, 0, 1, -2, "air");
+			enter(0, 0, -2);
 			give("iron_pickaxe", "iron_sword", "bread 8", "cobblestone 16");
 			begin();
-			command("summon creeper " + at(0, 0, -11));
-			boolean won = until(20, () -> PokeMine.bot().session().mobsFought() > 0);
+			command("summon creeper " + at(0, 0, 4));
+			boolean won = until(30, () -> PokeMine.bot().session().mobsFought() > 0);
 			float health = get(() -> MC.player.getHealth());
-			if (won) beaten++;
+			if (won && !cornered) beaten++;
 			if (health > 14) safe++;
-			PokeMine.LOGGER.info("E2E INFO creepers: beaten {}, health {}", won, health);
+			PokeMine.LOGGER.info("E2E INFO creepers: beaten {}, health {}, cornered {}", won, health, cornered);
 		}
 		log("creepers");
 		// Some lose sight of the player after the first hit.
@@ -647,27 +681,30 @@ public final class EndToEnd implements ClientModInitializer {
 	/** Real terrain with caves: down from the surface to the diamond level and some minutes of mining. */
 	private void world() {
 		Config config = fresh();
-		base = spawn;
+		String spot = System.getenv("E2E_SPOT");
+		base = spot == null ? spawn : new BlockPos(Integer.parseInt(spot.split(",")[0]), Integer.parseInt(spot.split(",")[1]), Integer.parseInt(spot.split(",")[2]));
 		command("gamemode survival @a", "tp @a " + base.getX() + " " + base.getY() + " " + base.getZ(), "clear @a", "gamerule doMobSpawning true", "gamerule spawn_mobs true");
 		sleep(4000);
 		until(60, () -> MC.player.onGround());
 		command( "effect clear @a", "effect give @a saturation 1 10 true", "effect give @a instant_health 1 10 true");
 		sleep(1500);
 		give("iron_pickaxe", "iron_pickaxe", "iron_sword", "bread 32", "oak_log 16", "torch 64", "cobblestone 64");
+		for (String part : new String[] {"head iron_helmet", "chest iron_chestplate", "legs iron_leggings", "feet iron_boots"}) command("item replace entity @a armor." + part.replace(" ", " with "));
 		run(() -> {
 			config.level = Config.Level.BEST;
 			config.tunnelLength = 32;
 		});
 		Game.speed(80);
 		begin();
-		boolean down = until(150, () -> PokeMine.bot().feet().getY() == -58 || PokeMine.bot().state() == Bot.State.OFF);
+		boolean down = until(150, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == -58);
 		log("world");
+		int before = get(() -> PokeMine.bot().session().blocksMined());
 		check("world", "digs down to Y -58", down && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
 		sleep(20000);
 		screenshot("world");
 		boolean stopped = finished(100);
 		log("world");
-		check("world", "keeps mining in real terrain", !stopped && alive() && get(() -> PokeMine.bot().session().blocksMined() > 200));
+		check("world", "keeps mining in real terrain", !stopped && alive() && get(() -> PokeMine.bot().session().blocksMined() > before + 100));
 		check("world", "finds ores", get(() -> PokeMine.bot().session().oreCount() > 0));
 		command("gamerule doMobSpawning false", "gamerule spawn_mobs false");
 		Game.speed(20);

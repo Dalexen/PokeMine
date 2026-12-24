@@ -165,6 +165,8 @@ tasks.register("runE2eJar", net.fabricmc.loom.task.prod.ClientProductionRunTask)
 	useXVFB = false
 	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(obfuscated ? 21 : 25) }
 	jvmArgs.addAll("-Xmx1700m", "-Dpokemine.debug=true", "-Dpokemine.e2e=" + (findProperty("scenario") ?: "all"))
+	// Lets 26.4 and newer draw with Vulkan on machines without a graphics card.
+	jvmArgs.add("-Drenderpearl.vulkan.allowcpudevice=true")
 	programArgs.addAll("--width", "1280", "--height", "720")
 }
 

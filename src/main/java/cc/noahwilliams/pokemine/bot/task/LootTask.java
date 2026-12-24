@@ -17,11 +17,12 @@ public final class LootTask extends Task {
 	private final List<BlockPos> spots;
 	private final Set<Integer> givenUp = new HashSet<>();
 	private ItemEntity item;
-	private int wait, settle = 12;
+	private int wait, settle;
 
 	public LootTask(Bot bot, List<BlockPos> spots) {
 		super(bot);
 		this.spots = List.copyOf(spots);
+		settle = 12 + bot.lag();
 	}
 
 	private ItemEntity nearest() {

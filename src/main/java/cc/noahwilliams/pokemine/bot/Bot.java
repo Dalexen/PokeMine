@@ -5,6 +5,7 @@ import cc.noahwilliams.pokemine.PokeMine;
 import cc.noahwilliams.pokemine.bot.task.BreatheTask;
 import cc.noahwilliams.pokemine.bot.task.DigTask;
 import cc.noahwilliams.pokemine.bot.task.EatTask;
+import cc.noahwilliams.pokemine.bot.task.SmeltTask;
 import cc.noahwilliams.pokemine.bot.task.SurfaceTask;
 import cc.noahwilliams.pokemine.bot.task.TunnelTask;
 import cc.noahwilliams.pokemine.compat.Compat;
@@ -69,6 +70,9 @@ public final class Bot {
 	private Level startLevel;
 	private Vec3 lastPosition;
 	private int ticks, menuTicks, leaveTicks = -1, foodPause, warnedTool;
+	/** For noticing that nothing happens any more: since when, where and after how many blocks, and how often already. */
+	private int minedAt, movedAt, minedBefore, hangs;
+	private Vec3 stoodAt;
 	private long lastNanos;
 	private float lastHealth;
 	private Component leaveReason;
@@ -155,7 +159,8 @@ public final class Bot {
 		skipped.clear();
 		terrain.forget();
 		combat.reset();
-		ticks = warnedTool = 0;
+		ticks = warnedTool = minedAt = movedAt = minedBefore = hangs = 0;
+		stoodAt = null;
 		leaveTicks = -1;
 		updateWanted();
 		stack.push(building != null && building.where() == BuildBlock.Where.SURFACE ? new SurfaceTask(this) : new TunnelTask(this, levelToDigOn()));
@@ -379,7 +384,39 @@ public final class Bot {
 				interrupt(new EatTask(this));
 			}
 		}
+		if (hangs(player)) return;
 		runTasks();
+	}
+
+	/**
+	 * Drops what it is doing when nothing at all happened for a minute, or no block was mined for five. That should
+	 * never be needed, but nobody may be watching. The third time in a row it turns itself off.
+	 */
+	private boolean hangs(LocalPlayer player) {
+		boolean smelting = isDoing(SmeltTask.class), mined = session.blocksMined != minedBefore;
+		if (mined || smelting) minedAt = ticks;
+		if (mined || smelting || stoodAt == null || player.position().distanceToSqr(stoodAt) > 4) {
+			movedAt = ticks;
+			stoodAt = player.position();
+		}
+		if (mined) hangs = 0;
+		minedBefore = session.blocksMined;
+		if (ticks - movedAt < 1200 && ticks - minedAt < 6000) return false;
+		debug("Nothing happens any more while doing {}", stack.stream().map(task -> task.getClass().getSimpleName()).toList());
+		movedAt = minedAt = ticks;
+		if (++hangs >= 3) {
+			finish(Ending.STUCK, "stuck");
+			return true;
+		}
+		while (stack.size() > 1) stack.pop().end();
+		stack.peek().childResult = Task.Result.FAIL;
+		return false;
+	}
+
+	/** How many ticks the server takes to answer. */
+	public int lag() {
+		var info = mc.player == null || mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
+		return info == null ? 0 : Math.max(0, Math.min(40, info.getLatency() / 50));
 	}
 
 	private void runTasks() {
