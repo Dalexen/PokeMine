@@ -24,6 +24,8 @@ public final class PathFinder {
 	private static final double CUT = 40;
 	/** The extra cost of a dark cave when digging would be safer, and of coming into view of mobs that cannot be fought. */
 	private static final double DARK = 100, LAIR = 150;
+	/** The extra cost of a place where it got stuck before. */
+	private static final double TROUBLE = 400;
 	private static final int LAIR_SIZE = 10;
 	private static final double NEVER = Double.POSITIVE_INFINITY;
 	private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
@@ -59,7 +61,7 @@ public final class PathFinder {
 	private final PriorityQueue<Node> queue = new PriorityQueue<>((a, b) -> Double.compare(a.total, b.total));
 	private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 	private final int filler;
-	private Set<BlockPos> lairs = Set.of();
+	private Set<BlockPos> lairs = Set.of(), trouble = Set.of();
 	private boolean shy;
 	private BlockPos start;
 	private Goal goal;
@@ -85,6 +87,12 @@ public final class PathFinder {
 	public PathFinder avoiding(Set<BlockPos> lairs, boolean shy) {
 		this.lairs = lairs;
 		this.shy = shy;
+		return this;
+	}
+
+	/** @param trouble places that it could not get to on an earlier try */
+	public PathFinder without(Set<BlockPos> trouble) {
+		this.trouble = trouble;
 		return this;
 	}
 
@@ -137,6 +145,7 @@ public final class PathFinder {
 			if (!diving) return;
 			cost += 40;
 		}
+		if (!trouble.isEmpty() && trouble.contains(at.set(x, y, z))) cost += TROUBLE;
 		Node node = node(x, y, z);
 		double total = from.cost + cost;
 		if (node.done || total >= node.cost - 1e-6) return;
@@ -169,7 +178,7 @@ public final class PathFinder {
 						break;
 					}
 				}
-				if (n.bridged < filler && terrain.state(at.set(x, y - 1, z)).canBeReplaced()) {
+				if (n.bridged < filler && terrain.state(at.set(x, y - 1, z)).canBeReplaced() && !terrain.low(at.set(n.x, y - 1, n.z))) {
 					offer(n, x, y, z, WALK + 14 + head + feet + danger(x, y, z), n.bridged + 1);
 				}
 			}

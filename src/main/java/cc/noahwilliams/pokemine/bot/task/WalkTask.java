@@ -7,7 +7,9 @@ import cc.noahwilliams.pokemine.bot.Inv;
 import cc.noahwilliams.pokemine.bot.PathFinder;
 import cc.noahwilliams.pokemine.bot.Task;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 
@@ -26,6 +28,8 @@ public final class WalkTask extends Task {
 	private boolean paused;
 	/** Whether to stay out of caves and water, and whether to stay here when there is no whole way to the goal. */
 	private boolean shy, sure;
+	/** Where it got stuck on this walk, so that it does not try the same thing over and over. */
+	private final Set<BlockPos> trouble = new HashSet<>();
 
 	/**
 	 * @param maxNodes how hard to search for a way
@@ -75,7 +79,10 @@ public final class WalkTask extends Task {
 	public Result tick() {
 		var player = player();
 		BlockPos feet = bot.feet();
-		if (takeChildResult() == Result.FAIL) path = null;
+		if (takeChildResult() == Result.FAIL) {
+			if (path != null && index < path.cells().size()) trouble.add(path.cells().get(index));
+			path = null;
+		}
 
 		// There is something ahead now that is better left alone.
 		if (path != null && alarms != bot.combat.alarms()) {
@@ -86,6 +93,9 @@ public final class WalkTask extends Task {
 		if (path == null) {
 			boolean settled = player.onGround() || player.isInWater() || player.onClimbable();
 			if (!settled) return ++waiting > 80 ? Result.FAIL : Result.RUNNING;
+			// Hanging over an edge: back to the block that holds the player, because nothing works from there.
+			BlockPos hold = player.onGround() ? bot.ledge(player) : null;
+			if (hold != null && ++stuck < 60 && !bot.controls.center(player, hold, 0.3)) return Result.RUNNING;
 			waiting = 0;
 			if (reached(feet)) return Result.SUCCESS;
 			if (pauses()) return Result.RUNNING;
@@ -93,7 +103,7 @@ public final class WalkTask extends Task {
 			paused = false;
 			if (plansLeft-- <= 0) return Result.FAIL;
 			int filler = PokeMine.config().bridge ? bot.inv.count(Inv::isFiller) : 0;
-			path = new PathFinder(bot.terrain, bot.tools, filler).avoiding(bot.combat.lairs(), shy).find(feet, goal, maxNodes, maxCost);
+			path = new PathFinder(bot.terrain, bot.tools, filler).avoiding(bot.combat.lairs(), shy).without(trouble).find(feet, goal, maxNodes, maxCost);
 			if (path == null || sure && !path.complete()) return Result.FAIL;
 			if (between != NOTHING) bot.debug("Way: {}", path.cells().stream().map(BlockPos::toShortString).toList());
 			alarms = bot.combat.alarms();
@@ -113,6 +123,7 @@ public final class WalkTask extends Task {
 		BlockPos here = cells.get(index - 1), next = cells.get(index);
 		if (++stuck > 70) {
 			bot.debug("Stuck between {} and {}, planning again. At {}, water {}, ground {}", here.toShortString(), next.toShortString(), player.position(), player.isInWater(), player.onGround());
+			trouble.add(next);
 			path = null;
 			return Result.RUNNING;
 		}

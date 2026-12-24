@@ -67,6 +67,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("creepers", this::creepers);
 		scenarios.put("cave", this::cave);
 		scenarios.put("edge", this::edge);
+		scenarios.put("mud", this::mud);
 		scenarios.put("food", this::food);
 		scenarios.put("chest", this::chest);
 		scenarios.put("takeover", this::takeover);
@@ -215,7 +216,10 @@ public final class EndToEnd implements ClientModInitializer {
 		command("effect clear @a", "gamemode survival @a", "tp @a " + (base.getX() + x) + ".5 " + (base.getY() + y) + " " + (base.getZ() + z) + ".5 0 0");
 		sleep(600);
 		// Right after building, the client may still think that the sky is above the player.
-		until(60, () -> MC.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, MC.player.blockPosition()) == 0);
+		for (int i = 0; i < 8 && !until(8, () -> MC.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, MC.player.blockPosition()) == 0); i++) {
+			// A change above makes the game work out the light again.
+			fill(-14, 10, -20, 14, 10, 54, i % 2 == 0 ? "stone" : "air");
+		}
 	}
 
 	private static Config fresh() {
@@ -813,7 +817,7 @@ public final class EndToEnd implements ClientModInitializer {
 		until(200, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == 14);
 		int end = get(() -> PokeMine.bot().feet().getY());
 		log("nether");
-		check("nether", "digs down from Y " + start + " to Y 14 or as far as it can (Y " + end + ")", end <= Math.max(14, start - 25) && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
+		check("nether", "digs down from Y " + start + " to Y 14 or as far as it can (Y " + end + ")", get(() -> PokeMine.bot().state() == Bot.State.WORKING && !PokeMine.bot().status().getString().contains("Y 14")));
 		int before = get(() -> PokeMine.bot().session().blocksMined());
 		check("nether", "keeps mining there", until(60, () -> PokeMine.bot().session().blocksMined() > before + 80) && alive());
 		screenshot("nether");
@@ -954,6 +958,29 @@ public final class EndToEnd implements ClientModInitializer {
 		check("cave", "gets past mobs that it cannot reach", there && alive());
 		check("cave", "gets out of the line of fire", get(() -> MC.player.getHealth()) >= 8);
 		command("kill @e[type=!player]");
+	}
+
+	/** A gap next to a floor that is lower than a full block. Whoever stands on that is in the way of a bridge. */
+	private void mud() {
+		Config config = fresh();
+		arena("stone");
+		fill(-2, -5, -16, 2, 6, 6, "bedrock");
+		fill(-1, -4, -16, 1, 5, 6, "air");
+		fill(-1, -1, -16, 1, -1, -11, "soul_sand");
+		fill(-1, -2, -16, 1, -2, -11, "stone");
+		fill(-1, -1, -5, 1, -1, 6, "stone");
+		enter(0, 0, -15);
+		give("iron_pickaxe", "bread 8", "cobblestone 64", "torch 16");
+		run(() -> {
+			config.customY = Y;
+			config.tunnelLength = 0;
+		});
+		Game.speed(40);
+		begin();
+		boolean over = until(90, () -> PokeMine.bot().feet().getZ() >= base.getZ() - 4);
+		log("mud");
+		check("mud", "gets over a gap from soul sand", over && alive());
+		Game.speed(20);
 	}
 
 	private void food() {

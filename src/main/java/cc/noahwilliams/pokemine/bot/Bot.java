@@ -238,7 +238,7 @@ public final class Bot {
 	}
 
 	/** The block that holds the player when there is a deep drop or lava below the middle of the player, or null. */
-	private BlockPos ledge(LocalPlayer player) {
+	public BlockPos ledge(LocalPlayer player) {
 		if (!player.onGround()) return null;
 		BlockPos feet = feet();
 		for (int down = 1; down <= 4; down++) {

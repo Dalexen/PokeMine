@@ -26,6 +26,9 @@ public final class TunnelTask extends Task {
 	private Direction shift;
 	private Integer level;
 	private boolean onLevel;
+	/** Whether it could not get to the level it wanted, and how often it went up from there because of lava all around. */
+	private boolean settled;
+	private int climbs;
 	private int length, failures, turnFailures, levelFailures;
 	private int holesDone;
 	private int lastScan = -1, scanWait;
@@ -131,7 +134,9 @@ public final class TunnelTask extends Task {
 					} else {
 						// There is something to be found here as well.
 						level = bot.feet().getY();
-						bot.say(net.minecraft.network.chat.Component.translatable("pokemine.chat.level", level));
+						levelFailures = 0;
+						if (!settled) bot.say(net.minecraft.network.chat.Component.translatable("pokemine.chat.level", level));
+						settled = true;
 					}
 				}
 			}
@@ -160,6 +165,12 @@ public final class TunnelTask extends Task {
 					// Neither side works. Try to go back past the start.
 					dir = dir.getOpposite();
 					failures = 0;
+				} else if (settled && climbs++ < 3) {
+					// Most likely right above a sea of lava. Higher up there is more rock.
+					level = bot.feet().getY() + 10;
+					onLevel = false;
+					anchor = null;
+					length = holesDone = failures = turnFailures = 0;
 				} else {
 					bot.finish(Bot.Ending.STUCK, "stuck");
 				}

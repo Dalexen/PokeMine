@@ -113,6 +113,11 @@ public final class Terrain {
 		return (traits(state.getBlock()) & FLOOR) != 0 && (state.isFaceSturdy(level(), pos, Direction.UP) || state.is(BlockTags.LEAVES));
 	}
 
+	/** Whether this block is lower than others, like soul sand. Whoever stands on it is in the way of a block placed next to it. */
+	public boolean low(BlockPos pos) {
+		return floor(pos) && state(pos).getCollisionShape(level(), pos).max(Direction.Axis.Y) < 1;
+	}
+
 	/** Whether something can be put on top of this block. Unlike the player, a torch does not stay on leaves. */
 	public boolean supports(BlockPos pos) {
 		return floor(pos) && !state(pos).is(BlockTags.LEAVES);
