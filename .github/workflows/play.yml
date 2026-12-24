@@ -7,7 +7,7 @@ on:
         description: Minecraft versions as a JSON list
         default: '["1.20.1", "1.20.4", "1.20.6", "1.21.1", "1.21.4", "1.21.8", "1.21.11", "26.1", "26.4.1"]'
       scenario:
-        description: Scenarios, separated by commas, or "all"
+        description: Scenarios, separated by commas, "all", or "server" for two games that play together
         default: all
       jar:
         description: Use the finished jar in a normal installation of the game
@@ -41,7 +41,7 @@ jobs:
         run: |
           # Maven Central turns some requests down when many jobs start at once.
           for wait in 20 60 120 0; do
-            ./gradlew compileE2eJava "-Pmc=${{ matrix.minecraft }}" && exit 0
+            ./gradlew e2eJars assemble "-Pmc=${{ matrix.minecraft }}" && exit 0
             sleep $wait
           done
           exit 1
@@ -59,7 +59,15 @@ jobs:
           else
             options=(runE2e "-PrunJava=$java/bin/java")
           fi
-          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew "${options[@]}" "-Pmc=$MINECRAFT" "-Pscenario=$SCENARIO" 2>&1 | tee play.log | grep --line-buffered -E "E2E|error:|FAILED"
+          play() { xvfb-run -n "$1" -s "-screen 0 1280x720x24" ./gradlew "${options[@]}" "-Pmc=$MINECRAFT" "-Pscenario=$2" "-PrunName=$3" 2>&1; }
+          if [ "$SCENARIO" = server ]; then
+            # Two games: one opens its world, the other one mines there.
+            play 101 host host > host.log & host=$!
+            play 102 join join | tee play.log | grep --line-buffered -E "E2E|error:|FAILED"
+            wait $host || { grep -E "E2E|error:|FAILED" host.log; exit 1; }
+          else
+            play 101 "$SCENARIO" "" | tee play.log | grep --line-buffered -E "E2E|error:|FAILED"
+          fi
       - name: Results
         if: always()
         shell: bash
@@ -71,4 +79,5 @@ jobs:
           name: play-${{ matrix.minecraft }}
           path: |
             play.log
-            build/run/${{ matrix.minecraft }}/shots/
+            host.log
+            build/run/*/shots/

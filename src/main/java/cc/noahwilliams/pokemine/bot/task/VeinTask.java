@@ -24,6 +24,7 @@ final class VeinTask extends Task {
 	private boolean walked, digging;
 	/** Blocks left before going to pick up what lies around. */
 	private int left;
+	private int failures, wait;
 
 	VeinTask(Bot bot, BlockPos anchor, int radius, int down, int up) {
 		super(bot);
@@ -49,7 +50,10 @@ final class VeinTask extends Task {
 	@Override
 	public Result tick() {
 		Result child = takeChildResult();
-		if (target != null && (bot.terrain.state(target).isAir() || !bot.isWanted(bot.terrain.state(target).getBlock()))) target = null;
+		if (target != null && (bot.terrain.state(target).isAir() || !bot.isWanted(bot.terrain.state(target).getBlock()))) {
+			target = null;
+			failures = 0;
+		}
 		if (leak != null && target == null) {
 			BlockPos hole = leak;
 			leak = null;
@@ -61,8 +65,18 @@ final class VeinTask extends Task {
 		}
 		if (bot.goalReached() || bot.inv.freeSlots() == 0 || left <= 0) return Result.SUCCESS;
 		if (target != null && child == Result.FAIL && digging) {
-			bot.skip(target);
+			// On a slow server, a block that seemed to be gone may have come back and be in the way.
+			if (++failures >= 3) {
+				bot.skip(target);
+				failures = 0;
+			} else {
+				wait = 15 * failures;
+			}
 			target = null;
+		}
+		if (wait > 0) {
+			wait--;
+			return Result.RUNNING;
 		}
 		if (target == null) {
 			target = find(bot, anchor, radius, down, up);

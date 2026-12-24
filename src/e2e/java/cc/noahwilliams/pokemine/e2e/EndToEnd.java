@@ -65,9 +65,11 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("health", this::health);
 		scenarios.put("timer", this::timer);
 		scenarios.put("photos", this::photos);
+		scenarios.put("host", this::host);
+		scenarios.put("join", this::join);
 		Thread thread = new Thread(() -> {
 			try {
-				test(wanted.equals("all") ? scenarios.keySet().stream().filter(name -> !name.equals("photos")).collect(java.util.stream.Collectors.toSet()) : Set.of(wanted.split(",")));
+				test(wanted.equals("all") ? scenarios.keySet().stream().filter(name -> !Set.of("photos", "host", "join").contains(name)).collect(java.util.stream.Collectors.toSet()) : Set.of(wanted.split(",")));
 			} catch (Throwable t) {
 				PokeMine.LOGGER.error("E2E crashed", t);
 				failures.add("crash");
@@ -94,7 +96,7 @@ public final class EndToEnd implements ClientModInitializer {
 		for (var scenario : scenarios.entrySet()) {
 			if (!wanted.contains(scenario.getKey())) continue;
 			try {
-				if (get(() -> MC.level == null)) {
+				if (get(() -> MC.level == null) && !scenario.getKey().equals("join")) {
 					Game.createWorld("e2e-" + System.currentTimeMillis());
 					spawn = get(() -> MC.player.blockPosition());
 					command("gamerule doDaylightCycle false", "gamerule advance_time false", "gamerule doMobSpawning false", "gamerule spawn_mobs false",
@@ -702,6 +704,48 @@ public final class EndToEnd implements ClientModInitializer {
 		screenshot("summary-health");
 		run(() -> Compat.setScreen(new TitleScreen()));
 		sleep(1000);
+	}
+
+	/** Opens a world to a second game, which runs {@link #join}, and gives it a place to mine. */
+	private void host() {
+		fresh();
+		arena("stone");
+		fill(0, 0, -16, 0, 1, -16, "air");
+		run(Game::openToLan);
+		boolean joined = until(600, () -> MC.getConnection().getOnlinePlayers().size() == 2);
+		check("host", "the other player joins", joined);
+		sleep(3000);
+		command("tp @a[gamemode=survival] " + base.getX() + ".5 " + Y + " " + (base.getZ() - 16) + ".5 0 0", "give @a[gamemode=survival] bread 8", "give @a[gamemode=survival] iron_pickaxe");
+		check("host", "the other player logs off when the time is up", until(300, () -> MC.getConnection().getOnlinePlayers().size() == 1));
+	}
+
+	/** Plays on the world of {@link #host}, as on any server. */
+	private void join() {
+		Config config = fresh();
+		run(() -> config.allowedServers.clear());
+		for (int i = 0; i < 20 && get(() -> MC.player == null); i++) {
+			run(Game::joinLan);
+			until(20, () -> MC.player != null);
+		}
+		until(120, () -> PokeMine.bot().inv.count("iron_pickaxe") > 0 && MC.player.onGround());
+		sleep(3000);
+		run(() -> {
+			config.timeLimit = 1;
+			config.logOffAfterTime = true;
+			PokeMine.requestStart();
+		});
+		check("join", "asks whether the server allows it", get(() -> Compat.screen() instanceof cc.noahwilliams.pokemine.gui.ServerScreen && PokeMine.bot().state() == Bot.State.OFF));
+		screenshot("server");
+		press("pokemine.server.yes");
+		check("join", "starts after that, and remembers the server", get(() -> PokeMine.bot().state() == Bot.State.WORKING && Config.load().allowedServers.size() == 1));
+		long start = System.nanoTime();
+		check("join", "stops when the time is up", until(90, () -> PokeMine.bot().state() == Bot.State.OFF));
+		long seconds = (System.nanoTime() - start) / 1_000_000_000L;
+		check("join", "after one minute, not sooner or later (" + seconds + " s)", seconds >= 58 && seconds <= 64);
+		check("join", "disconnects and shows the summary", until(20, () -> MC.level == null && MC.getConnection() == null && Compat.screen() instanceof SummaryScreen));
+		check("join", "has mined on the server", get(() -> PokeMine.bot().session().blocksMined() > 25));
+		PokeMine.LOGGER.info("E2E INFO join: {} blocks", get(() -> PokeMine.bot().session().blocksMined()));
+		screenshot("summary-server");
 	}
 
 	/** Pictures for the readme and the website. */

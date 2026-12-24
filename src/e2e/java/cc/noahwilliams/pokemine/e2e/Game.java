@@ -136,6 +136,32 @@ final class Game {
 		if (!until(180, () -> MC.player != null && MC.level != null && Compat.screen() == null)) throw new IllegalStateException("The world did not open");
 	}
 
+	private static final int PORT = 25599;
+
+	static void openToLan() {
+		var server = MC.getSingleplayerServer();
+		server.setUsesAuthentication(false);
+		//#if MC >= 26.3
+		server.publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN, true, PORT);
+		//#elseif MC >= 26.2
+		//$$ server.publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN, GameType.SURVIVAL, true, PORT);
+		//#else
+		//$$ server.publishServer(GameType.SURVIVAL, true, PORT);
+		//#endif
+	}
+
+	static void joinLan() {
+		String ip = "localhost:" + PORT;
+		var address = net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(ip);
+		//#if MC >= 1.20.5
+		net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new TitleScreen(), MC, address, new net.minecraft.client.multiplayer.ServerData("e2e", ip, net.minecraft.client.multiplayer.ServerData.Type.OTHER), false, null);
+		//#elseif MC >= 1.20.2
+		//$$ net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new TitleScreen(), MC, address, new net.minecraft.client.multiplayer.ServerData("e2e", ip, net.minecraft.client.multiplayer.ServerData.Type.OTHER), false);
+		//#else
+		//$$ net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new TitleScreen(), MC, address, new net.minecraft.client.multiplayer.ServerData("e2e", ip, false), false);
+		//#endif
+	}
+
 	static void screenshot(String name) {
 		run(() -> {
 			//#if MC >= 26.2

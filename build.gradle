@@ -10,6 +10,8 @@ if (!versions[mcVersion]) throw new GradleException("Unknown Minecraft version $
 def (fabricApi, javaLevel) = (versions[mcVersion] as String).split(",")
 def obfuscated = mcVersion.startsWith("1.")
 def mcRange = (findProperty("mcRange") ?: mcVersion) as String
+// Keeps two games apart that run at the same time.
+def runName = findProperty("runName") ? "-" + findProperty("runName") : ""
 def jarLabel = (findProperty("jarLabel") ?: mcVersion) as String
 
 apply plugin: "java"
@@ -156,9 +158,10 @@ def finishedE2e = !obfuscated ? e2eJar : tasks.register("remapE2eJar", net.fabri
 	archiveClassifier = "e2e"
 	destinationDirectory = layout.buildDirectory.dir("devlibs")
 }
+tasks.register("e2eJars") { dependsOn finishedE2e }
 tasks.register("runE2eJar", net.fabricmc.loom.task.prod.ClientProductionRunTask) {
 	mods.setFrom(findProperty("finishedJar") ? file(findProperty("finishedJar")) : tasks.named(obfuscated ? "remapJar" : "jar").flatMap { it.archiveFile }, finishedE2e.flatMap { it.archiveFile }, configurations.finishedMods)
-	runDir = file("build/run/${mcVersion}")
+	runDir = file("build/run/${mcVersion}${runName}")
 	useXVFB = false
 	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(obfuscated ? 21 : 25) }
 	jvmArgs.addAll("-Xmx1700m", "-Dpokemine.debug=true", "-Dpokemine.e2e=" + (findProperty("scenario") ?: "all"))
@@ -173,7 +176,7 @@ loom {
 		"pokemine-e2e" { sourceSet sourceSets.e2e }
 	}
 	runs {
-		configureEach { runDir = "build/run/${mcVersion}" }
+		configureEach { runDir = "build/run/${mcVersion}${runName}" }
 		client { client() }
 		e2e {
 			client()
@@ -190,7 +193,7 @@ loom {
 // The test starts like a new installation: no settings, no worlds. Quiet, and it does not pause in the background.
 tasks.matching { it.name in ["runE2e", "runE2eJar"] }.configureEach {
 	doFirst {
-		def dir = file("build/run/${mcVersion}")
+		def dir = file("build/run/${mcVersion}${runName}")
 		delete new File(dir, "config/pokemine.json"), new File(dir, "saves"), new File(dir, "shots")
 		dir.mkdirs()
 		new File(dir, "options.txt").text = ["soundCategory_master:0.0", "pauseOnLostFocus:false", "onboardAccessibility:false", "tutorialStep:none", "skipMultiplayerWarning:true",
