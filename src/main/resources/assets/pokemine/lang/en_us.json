@@ -196,6 +196,7 @@
 	"pokemine.chat.paused": "Paused.",
 	"pokemine.chat.takeover": "Paused, because you moved. Press the start key to go on.",
 	"pokemine.chat.stopped": "Stopped: %s",
+	"pokemine.chat.level": "There is no safe way further down, so this level has to do: Y %s.",
 	"pokemine.chat.minute": "PokeMine stops in one minute",
 	"pokemine.chat.left": "PokeMine: %s",
 	"pokemine.chat.better_tool": "Left %s alone, because none of your pickaxes can mine it.",

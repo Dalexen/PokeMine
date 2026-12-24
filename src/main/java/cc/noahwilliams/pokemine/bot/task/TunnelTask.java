@@ -24,7 +24,7 @@ public final class TunnelTask extends Task {
 	private Direction dir;
 	/** The side on which the next tunnel goes. */
 	private Direction shift;
-	private final Integer level;
+	private Integer level;
 	private boolean onLevel;
 	private int length, failures, turnFailures, levelFailures;
 	private int holesDone;
@@ -53,7 +53,7 @@ public final class TunnelTask extends Task {
 				onLevel = true;
 			} else {
 				doing = Doing.LEVEL;
-				return push(new WalkTask(bot, Goal.level(level), 2500, Double.POSITIVE_INFINITY, 80).between(this::onTheWay));
+				return push(new WalkTask(bot, Goal.level(level), 2500 * (1 + 4 * levelFailures), Double.POSITIVE_INFINITY, 80).between(this::onTheWay));
 			}
 		}
 		if (anchor == null) {
@@ -79,7 +79,7 @@ public final class TunnelTask extends Task {
 		boolean rock = block != null && block.where() == BuildBlock.Where.ROCK && !bot.needsFuel();
 		int radius = rock ? Math.min(5, config.detour) : config.detour;
 		if (lastScan != bot.session().blocksMined() || scanWait-- <= 0) {
-			if (VeinTask.find(bot, anchor, radius, rock ? 0 : radius, rock ? 2 : radius) != null) {
+			if (VeinTask.find(bot, anchor, radius, rock ? 0 : radius, rock ? 2 : radius, false) != null) {
 				return push(new VeinTask(bot, anchor, radius, rock ? 0 : radius, rock ? 2 : radius));
 			}
 			lastScan = bot.session().blocksMined();
@@ -113,7 +113,7 @@ public final class TunnelTask extends Task {
 		if (lastScan == bot.session().blocksMined() && scanWait-- > 0) return null;
 		lastScan = bot.session().blocksMined();
 		scanWait = 8;
-		int radius = PokeMine.config().detour;
+		int radius = Math.min(PokeMine.config().detour, DetourTask.NEAR);
 		return DetourTask.worthIt(bot, radius) ? new DetourTask(bot, radius) : null;
 	}
 
@@ -125,7 +125,15 @@ public final class TunnelTask extends Task {
 		boolean ok = child == Result.SUCCESS;
 		switch (done) {
 			case LEVEL -> {
-				if (!ok && ++levelFailures >= 3) bot.finish(Bot.Ending.STUCK, "level");
+				if (!ok && ++levelFailures >= 3) {
+					if (config.level == Config.Level.CUSTOM || bot.outside()) {
+						bot.finish(Bot.Ending.STUCK, "level");
+					} else {
+						// There is something to be found here as well.
+						level = bot.feet().getY();
+						bot.say(net.minecraft.network.chat.Component.translatable("pokemine.chat.level", level));
+					}
+				}
 			}
 			case RETURN -> {
 				// The way back is gone, so the tunnel goes on from here.

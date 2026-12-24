@@ -798,9 +798,11 @@ public final class EndToEnd implements ClientModInitializer {
 		give("diamond_pickaxe");
 		sleep(500);
 		begin();
-		boolean deep = until(150, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == 14);
+		// A sea of lava may be in the way. Then it has to go on where it is.
+		until(200, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == 14);
+		int end = get(() -> PokeMine.bot().feet().getY());
 		log("nether");
-		check("nether", "digs down from Y " + start + " to Y 14", deep && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
+		check("nether", "digs down from Y " + start + " to Y 14 or as far as it can (Y " + end + ")", end <= Math.max(14, start - 25) && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
 		int before = get(() -> PokeMine.bot().session().blocksMined());
 		check("nether", "keeps mining there", until(60, () -> PokeMine.bot().session().blocksMined() > before + 80) && alive());
 		screenshot("nether");
@@ -925,6 +927,8 @@ public final class EndToEnd implements ClientModInitializer {
 		Config config = fresh();
 		arena("stone");
 		fill(-4, 1, -15, 4, 7, -2, "air");
+		// It can see this, but should not go there for it.
+		fill(3, 1, -6, 4, 1, -5, "diamond_ore");
 		enter(0, 5, -16);
 		give("iron_pickaxe", "iron_sword", "bread 16", "cobblestone 32", "torch 16");
 		run(() -> {

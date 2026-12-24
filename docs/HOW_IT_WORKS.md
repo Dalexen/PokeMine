@@ -14,7 +14,7 @@ What it is doing is a stack of tasks. The one on top runs. It can put another on
 4. Walk back to the tunnel.
 5. Poke the next hole, or dig on to where the next holes go.
 
-On the way down to the level it wants, `WalkTask` asks for the same things at every step, and `DetourTask` mines the ores that can be seen from the stairs.
+On the way down to the level it wants, `WalkTask` asks for the same things at every step, and `DetourTask` mines the ores right next to the stairs. Caves cost a lot on this way, because mobs live there. `Combat` gives up on mobs that it cannot reach, and `PathFinder` then keeps out of their sight.
 
 Because the place in the tunnel is remembered, every detour ends where it began. For sand and other blocks on the surface, `SurfaceTask` takes the place of the tunnel.
 

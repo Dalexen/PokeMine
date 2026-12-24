@@ -3,10 +3,12 @@
 ## 1.1.0
 
 - Digs down by itself, to the level with the most of your most valuable ore. Before, you had to turn that on. If you want PokeMine to stay on your level, choose **Dig down: stay on this level** on the Tunnel page
-- Mines the ores it sees on the way down, then goes back to the stairs. It also lights the stairs and makes tools there
+- Mines the ores right next to the stairs on the way down. It also lights the stairs and makes tools there
+- Digs around dark caves and water on the way down, and keeps away from mobs that it cannot reach
 - Digs with the cheapest pickaxe that does the job. Iron, diamond and enchanted pickaxes are kept for the ores that need them
 - Makes stone pickaxes, or a wooden one to start with, before it wears out better ones. It also makes an iron pickaxe to spare a diamond one. You can turn all of this off with **Save good pickaxes** on the Tools page
 - Leaves stairs that you can walk back up. Before, it often dug a shaft that was too steep to climb
+- If there is no safe way to the best level, it mines where it got to
 - In the Nether, only goes down to ancient debris if you have a pickaxe that can mine it
 - Throws out worn stone pickaxes when the inventory is full
 - Steps off magma blocks right away, and sneaks on them so that they do not burn

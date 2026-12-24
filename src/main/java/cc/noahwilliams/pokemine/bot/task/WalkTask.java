@@ -24,6 +24,8 @@ public final class WalkTask extends Task {
 	/** Gives something to do between two steps, or null. */
 	private Supplier<Task> between = NOTHING;
 	private boolean paused;
+	/** Whether to stay out of caves and water, and whether to stay here when there is no whole way to the goal. */
+	private boolean shy, sure;
 
 	/**
 	 * @param maxNodes how hard to search for a way
@@ -46,6 +48,13 @@ public final class WalkTask extends Task {
 	/** Asks for something else to do at every step. The walk goes on when that is done, from wherever the player is then. */
 	WalkTask between(Supplier<Task> between) {
 		this.between = between;
+		shy = true;
+		return this;
+	}
+
+	/** Only goes when all of the way is known, and stays out of caves and water where it can. */
+	WalkTask careful() {
+		shy = sure = true;
 		return this;
 	}
 
@@ -84,8 +93,8 @@ public final class WalkTask extends Task {
 			paused = false;
 			if (plansLeft-- <= 0) return Result.FAIL;
 			int filler = PokeMine.config().bridge ? bot.inv.count(Inv::isFiller) : 0;
-			path = new PathFinder(bot.terrain, bot.tools, filler).avoiding(bot.combat.lairs(), between != NOTHING).find(feet, goal, maxNodes, maxCost);
-			if (path == null) return Result.FAIL;
+			path = new PathFinder(bot.terrain, bot.tools, filler).avoiding(bot.combat.lairs(), shy).find(feet, goal, maxNodes, maxCost);
+			if (path == null || sure && !path.complete()) return Result.FAIL;
 			if (between != NOTHING) bot.debug("Way: {}", path.cells().stream().map(BlockPos::toShortString).toList());
 			alarms = bot.combat.alarms();
 			index = 1;

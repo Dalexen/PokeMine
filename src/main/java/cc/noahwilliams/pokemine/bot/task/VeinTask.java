@@ -22,24 +22,31 @@ final class VeinTask extends Task {
 	/** A block that held back water until it was mined. */
 	private BlockPos leak;
 	private boolean walked, digging;
+	/** Whether to leave alone what lies in water or far into a cave. */
+	private final boolean careful;
 	/** Blocks left before going to pick up what lies around. */
 	private int left;
 	private int failures, wait;
 
 	VeinTask(Bot bot, BlockPos anchor, int radius, int down, int up) {
+		this(bot, anchor, radius, down, up, false);
+	}
+
+	VeinTask(Bot bot, BlockPos anchor, int radius, int down, int up, boolean careful) {
 		super(bot);
 		this.anchor = anchor;
 		this.radius = radius;
 		this.down = down;
 		this.up = up;
+		this.careful = careful;
 		left = Math.max(1, Math.min(24, bot.missing()));
 	}
 
 	/** The nearest wanted block in the open that has not been given up on, or null. */
-	static BlockPos find(Bot bot, BlockPos anchor, int radius, int down, int up) {
+	static BlockPos find(Bot bot, BlockPos anchor, int radius, int down, int up, boolean careful) {
 		BlockPos feet = bot.feet();
 		List<BlockPos> found = bot.scanner.exposed(feet, anchor, radius, down, up, bot.wantedBlocks());
-		found.removeIf(pos -> bot.isSkipped(pos));
+		found.removeIf(pos -> bot.isSkipped(pos) || careful && bot.terrain.touchesWater(pos));
 		return found.stream().min(Comparator.comparingDouble(pos -> {
 			// What is below comes last, so the floor stays where it is as long as possible.
 			double below = Math.max(0, feet.getY() - pos.getY()) * 6.0;
@@ -79,7 +86,7 @@ final class VeinTask extends Task {
 			return Result.RUNNING;
 		}
 		if (target == null) {
-			target = find(bot, anchor, radius, down, up);
+			target = find(bot, anchor, radius, down, up, careful);
 			walked = false;
 			if (target == null) return Result.SUCCESS;
 		}
@@ -109,6 +116,7 @@ final class VeinTask extends Task {
 		}
 		if (!walked) {
 			walked = digging = true;
+			if (careful) return push(new WalkTask(bot, Goal.nextTo(target), 1500, 140, 3).careful());
 			return push(new WalkTask(bot, Goal.nextTo(target), 3000, 60 * radius, 3));
 		}
 		left--;

@@ -75,7 +75,7 @@ public final class Combat {
 		double distance = Math.sqrt(entity.distanceToSqr(player));
 		if (NEUTRAL.contains(id) && !angry && !(id.contains("spider") && distance < 4)) return false;
 		boolean lit = entity instanceof Creeper creeper && creeper.getSwellDir() > 0;
-		if (!lit && avoidedUntil.getOrDefault(entity.getId(), 0) > clock && gap(player, entity) > REACH + 0.6) return false;
+		if (!lit && avoidedUntil.getOrDefault(entity.getId(), 0) > clock && gap(player, entity) > REACH) return false;
 		if (distance > (SHOOTERS.contains(id) ? 12 : lit ? FUSE_RANGE : 6)) return false;
 		return player.hasLineOfSight(entity);
 	}

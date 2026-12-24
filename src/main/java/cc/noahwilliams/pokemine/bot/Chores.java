@@ -67,7 +67,7 @@ public final class Chores {
 	/** A task that makes a stone pickaxe in the middle of other work, so that a better one is not worn out, or null. */
 	public Task cheapTool() {
 		Config config = PokeMine.config();
-		return bot.isDoing(SequenceTask.class) || !config.craftTools ? null : cheapPickaxe(config, bot.building(), null);
+		return bot.isDoing(SequenceTask.class) || !config.craftTools || bot.terrain.hot(bot.feet().below()) ? null : cheapPickaxe(config, bot.building(), null);
 	}
 
 	/** Stops when something needed cannot be crafted, for example because the server only allows known recipes. */

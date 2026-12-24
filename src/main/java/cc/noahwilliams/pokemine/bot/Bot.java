@@ -285,7 +285,7 @@ public final class Bot {
 		}
 	}
 
-	private void say(Component message) {
+	public void say(Component message) {
 		if (mc.player != null) Compat.chat(mc.player, Component.translatable("pokemine.chat.prefix", message));
 	}
 
@@ -501,7 +501,7 @@ public final class Bot {
 		}
 	}
 
-	boolean isDoing(Class<? extends Task> kind) {
+	public boolean isDoing(Class<? extends Task> kind) {
 		return stack.stream().anyMatch(kind::isInstance);
 	}
 
@@ -690,7 +690,7 @@ public final class Bot {
 	private Integer levelToDigOn() {
 		Config config = PokeMine.config();
 		int feet = feet().getY(), lowest = Compat.minY(mc.level) + 6;
-		boolean overworld = mc.level.dimension() == Level.OVERWORLD, outside = overworld && mc.level.getBrightness(LightLayer.SKY, feet()) > 7;
+		boolean overworld = mc.level.dimension() == Level.OVERWORLD, outside = outside();
 		if (overworld && building != null && building.id().contains("deepslate") && feet > -8) return -20;
 		Integer level = null;
 		if (config.level == Config.Level.CUSTOM) level = config.customY;
@@ -706,6 +706,11 @@ public final class Bot {
 		if (level == null) return null;
 		level = Math.max(lowest, level);
 		return level == feet || level > feet && outside && config.level != Config.Level.CUSTOM ? null : level;
+	}
+
+	/** Whether the sky is not far away. */
+	public boolean outside() {
+		return mc.level.dimension() == Level.OVERWORLD && mc.level.getBrightness(LightLayer.SKY, feet()) > 7;
 	}
 
 	private boolean canMine(String block) {
