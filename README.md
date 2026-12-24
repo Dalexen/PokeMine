@@ -19,7 +19,7 @@ A client-side Fabric mod for Minecraft 1.20 to 26.4.1 that mines for you with th
 ## What it does
 
 - **Ores:** choose which of the 11 ores to collect. When one comes into view, PokeMine leaves the tunnel, follows the vein, picks everything up and walks back to the block it left. It only reacts to ores that are out in the open, so it is not X-ray.
-- **Building blocks:** choose one of more than 50 blocks, such as cobblestone, stone, sand, tuff, glass or deepslate tiles, and how many you want. PokeMine finds the raw block, then smelts and crafts it.
+- **Building blocks:** choose one of about 50 blocks, such as cobblestone, stone, sand, tuff, glass or deepslate tiles, and how many you want. Which ones there are depends on your Minecraft version. PokeMine finds the raw block, then smelts and crafts it.
 - **The right tool:** it goes by speed, Fortune and Silk Touch. With Silk Touch it takes stone directly. Without it, it collects cobblestone and smelts that.
 - **New tools:** before a pickaxe breaks, it is put away and a new one is crafted from the wood you bring. Wood alone is enough to start. If there is coal, iron is smelted for an iron pickaxe.
 - **Mobs:** it defends you with your best weapon and backs away from creepers. You can turn this off.
