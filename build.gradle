@@ -141,6 +141,30 @@ dependencies {
 	}
 }
 
+// The same test, but with the finished jar in a normal installation of the game.
+configurations { finishedMods { transitive = false } }
+dependencies { finishedMods "net.fabricmc.fabric-api:fabric-api:${fabricApi}" }
+def e2eJar = tasks.register("e2eJar", Jar) {
+	from sourceSets.e2e.output
+	archiveClassifier = "e2e-dev"
+	destinationDirectory = layout.buildDirectory.dir("devlibs")
+}
+def finishedE2e = !obfuscated ? e2eJar : tasks.register("remapE2eJar", net.fabricmc.loom.task.RemapJarTask) {
+	inputFile = e2eJar.flatMap { it.archiveFile }
+	classpath.from sourceSets.e2e.compileClasspath
+	addNestedDependencies = false
+	archiveClassifier = "e2e"
+	destinationDirectory = layout.buildDirectory.dir("devlibs")
+}
+tasks.register("runE2eJar", net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+	mods.setFrom(findProperty("finishedJar") ? file(findProperty("finishedJar")) : tasks.named(obfuscated ? "remapJar" : "jar").flatMap { it.archiveFile }, finishedE2e.flatMap { it.archiveFile }, configurations.finishedMods)
+	runDir = file("build/run/${mcVersion}")
+	useXVFB = false
+	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(obfuscated ? 21 : 25) }
+	jvmArgs.addAll("-Xmx1700m", "-Dpokemine.debug=true", "-Dpokemine.e2e=" + (findProperty("scenario") ?: "all"))
+	programArgs.addAll("--width", "1280", "--height", "720")
+}
+
 def runJava = findProperty("runJava")
 
 loom {
@@ -164,7 +188,7 @@ loom {
 }
 
 // The test starts like a new installation: no settings, no worlds. Quiet, and it does not pause in the background.
-tasks.matching { it.name == "runE2e" }.configureEach {
+tasks.matching { it.name in ["runE2e", "runE2eJar"] }.configureEach {
 	doFirst {
 		def dir = file("build/run/${mcVersion}")
 		delete new File(dir, "config/pokemine.json"), new File(dir, "saves"), new File(dir, "shots")

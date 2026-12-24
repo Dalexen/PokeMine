@@ -53,6 +53,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("stone", this::stone);
 		scenarios.put("silk", this::silk);
 		scenarios.put("bricks", this::bricks);
+		scenarios.put("recipes", this::recipes);
 		scenarios.put("sand", this::sand);
 		scenarios.put("mobs", this::mobs);
 		scenarios.put("creepers", this::creepers);
@@ -316,7 +317,7 @@ public final class EndToEnd implements ClientModInitializer {
 		log("ores");
 		map("ores", 1, -16, -5);
 		check("ores", "digs every hole four blocks deep", get(() -> {
-			for (int z = -16; z <= -1; z += 3) for (int x = -4; x <= 4; x++) if (!MC.level.getBlockState(base.offset(x, 1, z)).isAir()) return false;
+			for (int z = -16; z <= -1; z += 3) for (int x = -4; x <= 4; x++) if (!MC.level.getBlockState(base.offset(x, 1, z)).getCollisionShape(MC.level, base.offset(x, 1, z)).isEmpty()) return false;
 			return true;
 		}));
 		check("ores", "follows the iron vein", ore("iron") == 5);
@@ -467,7 +468,7 @@ public final class EndToEnd implements ClientModInitializer {
 		fill(3, 0, -8, 7, 3, -4, "tuff");
 		enter(0, 0, -16);
 		give("iron_pickaxe", "bread 8", "torch 16");
-		boolean chain = get(() -> cc.noahwilliams.pokemine.data.BuildBlock.byId("tuff_bricks") != null);
+		boolean chain = get(() -> cc.noahwilliams.pokemine.data.BuildBlock.byId("tuff_bricks") != null && cc.noahwilliams.pokemine.data.BuildBlock.byId("tuff_bricks").enabled());
 		run(() -> {
 			config.mode = Config.Mode.BLOCKS;
 			config.block = chain ? "tuff_bricks" : "tuff";
@@ -478,6 +479,28 @@ public final class EndToEnd implements ClientModInitializer {
 		boolean done = finished(180);
 		log("bricks");
 		check("bricks", "finds tuff and makes " + config.block, done && count(config.block) >= 32);
+		Game.speed(20);
+	}
+
+	/** Some servers only allow recipes that the player has unlocked. */
+	private void recipes() {
+		Config config = fresh();
+		arena("deepslate");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "bread 8", "torch 16");
+		command("recipe take @a *", "gamerule doLimitedCrafting true", "gamerule limited_crafting true");
+		run(() -> {
+			config.mode = Config.Mode.BLOCKS;
+			config.block = "polished_deepslate";
+			config.blockAmount = 8;
+		});
+		Game.speed(60);
+		begin();
+		boolean stopped = finished(60);
+		log("recipes");
+		check("recipes", "stops when crafting is not allowed", stopped && get(() -> PokeMine.bot().session().reason().getString().contains("crafting")));
+		check("recipes", "keeps the raw blocks", count("cobbled_deepslate") >= 8);
+		command("gamerule doLimitedCrafting false", "gamerule limited_crafting false");
 		Game.speed(20);
 	}
 

@@ -182,6 +182,7 @@
 	"pokemine.cannot.survival": "PokeMine only works in survival mode.",
 	"pokemine.cannot.water": "Get out of the water first.",
 	"pokemine.cannot.ores": "Choose at least one ore first.",
+	"pokemine.cannot.block": "%s is not in this world. Choose another block.",
 	"pokemine.cannot.silk": "%s only drops with Silk Touch. Bring a tool that has it.",
 
 	"pokemine.chat.prefix": "§3[PokeMine]§r %s",
@@ -202,6 +203,7 @@
 	"pokemine.end.silk": "your only pickaxe has Silk Touch, which gives the wrong block. Bring one without it.",
 	"pokemine.end.stuck": "it could not find a safe way on.",
 	"pokemine.end.level": "it could not get to the chosen level.",
+	"pokemine.end.recipe": "crafting did not work. The server may only allow recipes you have unlocked.",
 	"pokemine.end.coal": "there is no coal or charcoal to smelt with.",
 	"pokemine.end.nowhere": "there is none of that block nearby. Go to where it is and start again.",
 	"pokemine.end.health": "your health was low.",

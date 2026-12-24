@@ -9,6 +9,10 @@ on:
       scenario:
         description: Scenarios, separated by commas, or "all"
         default: all
+      jar:
+        description: Use the finished jar in a normal installation of the game
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,10 +50,16 @@ jobs:
         env:
           MINECRAFT: ${{ matrix.minecraft }}
           SCENARIO: ${{ inputs.scenario }}
+          JAR: ${{ inputs.jar }}
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           case "$MINECRAFT" in 1.*) java="$JAVA_HOME_21_X64" ;; *) java="$JAVA_HOME_25_X64" ;; esac
-          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runE2e "-Pmc=$MINECRAFT" "-Pscenario=$SCENARIO" "-PrunJava=$java/bin/java" 2>&1 | tee play.log | grep --line-buffered -E "E2E|error:|FAILED"
+          if [ "$JAR" = true ]; then
+            options=(runE2eJar "-Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64")
+          else
+            options=(runE2e "-PrunJava=$java/bin/java")
+          fi
+          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew "${options[@]}" "-Pmc=$MINECRAFT" "-Pscenario=$SCENARIO" 2>&1 | tee play.log | grep --line-buffered -E "E2E|error:|FAILED"
       - name: Results
         if: always()
         shell: bash

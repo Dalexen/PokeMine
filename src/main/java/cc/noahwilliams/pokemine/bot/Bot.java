@@ -132,6 +132,7 @@ public final class Bot {
 		if (config.mode == Config.Mode.ORES && config.ores.isEmpty()) return Component.translatable("pokemine.cannot.ores");
 		if (config.mode == Config.Mode.BLOCKS) {
 			BuildBlock block = BuildBlock.byId(config.block);
+			if (!block.enabled()) return Component.translatable("pokemine.cannot.block", block.name());
 			if (block.silk() == BuildBlock.Silk.NEEDED && !tools.hasSilkTouch()) return Component.translatable("pokemine.cannot.silk", block.name());
 		}
 		return null;

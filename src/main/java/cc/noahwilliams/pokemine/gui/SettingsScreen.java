@@ -178,6 +178,7 @@ public final class SettingsScreen extends PokeScreen {
 	private void blocks(int content) {
 		int perRow = content / 22, i = 0;
 		for (BuildBlock block : BuildBlock.all()) {
+			if (!block.enabled()) continue;
 			int x = left + i % perRow * 22 + (content - perRow * 22) / 2, y = TOP + i / perRow * 22;
 			icons.add(new Icon(block.id(), x + 2, y + 2, () -> config.block.equals(block.id())));
 			add(Compat.button(Component.empty(), x, y, 20, 20, block.name(), () -> {

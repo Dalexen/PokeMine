@@ -128,6 +128,11 @@ public record BuildBlock(String id, Where where, List<String> sources, String ra
 		return available;
 	}
 
+	/** Whether this world has everything it takes. Blocks of the next version may need an experimental data pack. */
+	public boolean enabled() {
+		return chain().stream().allMatch(Compat::enabled);
+	}
+
 	public static BuildBlock byId(String id) {
 		for (BuildBlock block : all()) if (block.id.equals(id)) return block;
 		return null;

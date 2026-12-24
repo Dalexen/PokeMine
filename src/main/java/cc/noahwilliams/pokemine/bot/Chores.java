@@ -20,6 +20,7 @@ public final class Chores {
 	private boolean triedSword, triedShovel;
 	/** When to try again after something did not work, so that it is not tried on every tick. */
 	private int nextTool, nextSmelt, nextTorch;
+	private int failedCrafts;
 
 	Chores(Bot bot) {
 		this.bot = bot;
@@ -46,6 +47,13 @@ public final class Chores {
 	public Task newTool() {
 		// Making one can take some digging as well, and must not start over because of that.
 		return bot.isDoing(SequenceTask.class) ? null : tools(PokeMine.config());
+	}
+
+	/** Stops when something needed cannot be crafted, for example because the server only allows known recipes. */
+	public void crafted(String result, boolean worked) {
+		BuildBlock block = bot.building();
+		if (worked) failedCrafts = 0;
+		else if ((result.endsWith("_pickaxe") || block != null && block.chain().contains(result)) && ++failedCrafts >= 3) bot.finish(Bot.Ending.TOOLS, "recipe");
 	}
 
 	private Task tools(Config config) {

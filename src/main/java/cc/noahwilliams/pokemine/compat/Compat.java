@@ -72,6 +72,12 @@ public final class Compat {
 		return ITEMS.get(id);
 	}
 
+	/** Whether the current world has this item. */
+	public static boolean enabled(String id) {
+		var level = Minecraft.getInstance().level;
+		return level == null || item(id).isEnabled(level.enabledFeatures());
+	}
+
 	/** The block with this id, or null when this Minecraft version does not have it. */
 	public static Block block(String id) {
 		if (BLOCKS.isEmpty()) for (Block block : BuiltInRegistries.BLOCK) BLOCKS.put(id(block), block);

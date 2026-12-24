@@ -22,7 +22,7 @@ public final class CraftTask extends Task {
 	private final Recipe recipe;
 	private final int times;
 	private boolean taking, taken, failed;
-	private int wait, before;
+	private int wait, empty, before;
 
 	/** @param times how often to craft it, at most 64 */
 	public CraftTask(Bot bot, Recipe recipe, int times) {
@@ -57,7 +57,8 @@ public final class CraftTask extends Task {
 				click(menu, 0, 0, Click.QUICK_MOVE);
 				return Result.RUNNING;
 			}
-			if (!taken && ++wait > 60) {
+			// The grid is checked again in between, because a slow server may still correct it.
+			if (!taken && ++empty > 40) {
 				bot.debug("No {} came out of the crafting grid", recipe.result());
 				failed = true;
 			}
@@ -70,6 +71,7 @@ public final class CraftTask extends Task {
 		// Put back whatever is left, so nothing falls on the ground when the grid closes.
 		if (!clean(menu)) return Result.RUNNING;
 		if (menu != player.inventoryMenu) player.closeContainer();
+		bot.chores.crafted(recipe.result(), !failed);
 		return failed ? Result.FAIL : Result.SUCCESS;
 	}
 
@@ -96,7 +98,6 @@ public final class CraftTask extends Task {
 		}
 		if (missing < 0) {
 			taking = true;
-			wait = 0;
 			return false;
 		}
 		ItemStack there = menu.slots.get(missing + 1).getItem();
