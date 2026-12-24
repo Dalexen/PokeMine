@@ -138,7 +138,7 @@ public final class PathFinder {
 				offer(n, x, y, z, WALK + head + feet + danger(x, y, z), n.bridged);
 				// Down a step by digging away the floor in front.
 				double below = clear(x, y - 1, z);
-				if (below < NEVER && floor(x, y - 2, z)) offer(n, x, y - 1, z, WALK + 2 + head + feet + below + danger(x, y - 1, z), n.bridged);
+				if (below < NEVER && floor(x, y - 2, z)) offer(n, x, y - 1, z, WALK + 2 + head + feet + below + danger(x, y - 1, z) + (undermines(n, x, z) ? 40 : 0), n.bridged);
 			} else {
 				for (int drop = 1; drop <= 3; drop++) {
 					if (!terrain.openOrWater(at.set(x, y - drop, z))) break;
@@ -157,6 +157,15 @@ public final class PathFinder {
 			double cost = clear(n.x, y + 2, n.z) + clear(x, y + 1, z) + clear(x, y + 2, z);
 			if (cost < NEVER) offer(n, x, y + 1, z, WALK + 4 + cost + danger(x, y + 1, z), n.bridged);
 		}
+	}
+
+	/**
+	 * Whether going down there from here takes away a step that leads back up, either one on the way here or one that is
+	 * in the world already. Without this, stairs that turn back become a shaft that nobody can climb.
+	 */
+	private boolean undermines(Node n, int x, int z) {
+		if (n.from != null && n.from.x == x && n.from.z == z && n.from.y == n.y + 1) return true;
+		return floor(x, n.y, z) && terrain.open(at.set(x, n.y + 1, z)) && terrain.open(at.set(x, n.y + 2, z));
 	}
 
 	/** Straight down, but only out of a tree or off a pillar. Anywhere else, stairs are better because they also lead up. */

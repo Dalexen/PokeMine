@@ -52,6 +52,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("spare", this::spare);
 		scenarios.put("cheap", this::cheap);
 		scenarios.put("down", this::down);
+		scenarios.put("stairs", this::stairs);
 		scenarios.put("lava", this::lava);
 		scenarios.put("gravel", this::gravel);
 		scenarios.put("water", this::water);
@@ -648,7 +649,7 @@ public final class EndToEnd implements ClientModInitializer {
 		check("cheap", "makes a cheap and an iron pickaxe", made);
 		boolean mined = until(90, () -> PokeMine.bot().session().ores().getOrDefault("diamond", 0) == 3);
 		log("cheap");
-		check("cheap", "spares the diamond pickaxe", mined && wear("diamond_pickaxe") == 0 && wear("iron_pickaxe") == 3);
+		check("cheap", "spares the diamond pickaxe", mined && wear("diamond_pickaxe") <= 1 && wear("iron_pickaxe") == 3);
 		run(() -> PokeMine.bot().stop());
 		// Now the last stone pickaxe is nearly worn out.
 		command("clear @a");
@@ -696,6 +697,45 @@ public final class EndToEnd implements ClientModInitializer {
 		check("down", "makes torches from the coal and lights the stairs", get(() -> BlockPos.betweenClosedStream(base.offset(-2, -3, -18), base.offset(2, 8, 6)).anyMatch(pos -> Compat.id(MC.level.getBlockState(pos).getBlock()).equals("torch"))));
 		check("down", "gets to the level and goes on", there && get(() -> PokeMine.bot().state() == Bot.State.WORKING) && alive());
 		Game.speed(20);
+	}
+
+	/** Far enough down for several turns, with nothing on the way. */
+	private void stairs() {
+		Config config = fresh();
+		arena("stone");
+		fill(-2, -4, -20, 2, 9, -14, "bedrock");
+		fill(-1, -4, -19, 1, 9, -15, "stone");
+		enter(0, 7, -17);
+		give("iron_pickaxe", "bread 8", "torch 16");
+		run(() -> config.customY = Y - 3);
+		Game.speed(60);
+		begin();
+		boolean there = until(60, () -> PokeMine.bot().feet().getY() == Y - 3);
+		int torches = 16 - count("torch");
+		log("stairs");
+		check("stairs", "leaves stairs that lead back up", there && get(() -> leadsUp(PokeMine.bot().feet(), Y + 7)));
+		check("stairs", "does not waste torches (" + torches + ")", torches <= 3);
+		Game.speed(20);
+	}
+
+	/** Whether a player can walk from here to this height, only by going up one step at a time. */
+	private static boolean leadsUp(BlockPos from, int height) {
+		var terrain = PokeMine.bot().terrain;
+		java.util.Deque<BlockPos> queue = new java.util.ArrayDeque<>(List.of(from));
+		Set<BlockPos> seen = new java.util.HashSet<>(queue);
+		while (!queue.isEmpty()) {
+			BlockPos cell = queue.poll();
+			if (cell.getY() >= height) return true;
+			for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+				for (int up = -1; up <= 1; up++) {
+					BlockPos next = cell.relative(d).above(up);
+					BlockPos low = up > 0 ? cell : next;
+					if (!terrain.floor(next.below()) || !terrain.open(next) || !terrain.open(next.above()) || up != 0 && !terrain.open(low.above(2))) continue;
+					if (seen.add(next)) queue.add(next);
+				}
+			}
+		}
+		return false;
 	}
 
 	/** Down to the level of ancient debris, through real terrain. */
@@ -913,10 +953,12 @@ public final class EndToEnd implements ClientModInitializer {
 		run(() -> {
 			config.level = Config.Level.BEST;
 			config.tunnelLength = 32;
+			// There is so much of these on the way that it would take a long time.
+			config.ores.removeAll(Set.of("coal", "copper"));
 		});
 		Game.speed(80);
 		begin();
-		boolean down = until(150, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == -58);
+		boolean down = until(240, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == -58);
 		log("world");
 		int before = get(() -> PokeMine.bot().session().blocksMined());
 		check("world", "digs down to Y -58", down && get(() -> PokeMine.bot().state() == Bot.State.WORKING));

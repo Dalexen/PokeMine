@@ -13,6 +13,8 @@ import net.minecraft.core.BlockPos;
 
 /** Goes somewhere, digging, climbing and bridging as needed. Plans again when something gets in the way. */
 public final class WalkTask extends Task {
+	private static final Supplier<Task> NOTHING = () -> null;
+
 	private final Goal goal;
 	private final int maxNodes;
 	private final double maxCost;
@@ -20,7 +22,7 @@ public final class WalkTask extends Task {
 	private PathFinder.Path path;
 	private int index, stuck, waiting;
 	/** Gives something to do between two steps, or null. */
-	private Supplier<Task> between = () -> null;
+	private Supplier<Task> between = NOTHING;
 	private boolean paused;
 
 	/**
@@ -78,6 +80,7 @@ public final class WalkTask extends Task {
 			int filler = PokeMine.config().bridge ? bot.inv.count(Inv::isFiller) : 0;
 			path = new PathFinder(bot.terrain, bot.tools, filler).find(feet, goal, maxNodes, maxCost);
 			if (path == null) return Result.FAIL;
+			if (between != NOTHING) bot.debug("Way: {}", path.cells().stream().map(BlockPos::toShortString).toList());
 			index = 1;
 			stuck = 0;
 		}

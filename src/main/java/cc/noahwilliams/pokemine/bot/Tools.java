@@ -4,6 +4,7 @@ import cc.noahwilliams.pokemine.PokeMine;
 import cc.noahwilliams.pokemine.compat.Compat;
 import cc.noahwilliams.pokemine.data.BuildBlock.Silk;
 import cc.noahwilliams.pokemine.data.Ore;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -138,6 +139,12 @@ public final class Tools {
 			uses += Math.min(usesLeft(stack), 100_000);
 		}
 		return (int) Math.min(uses, Integer.MAX_VALUE);
+	}
+
+	/** Whether the tool in this slot is a pickaxe to spare, and this is a block that a stone one could mine as well. */
+	public boolean tooGoodFor(int slot, BlockState state) {
+		return slot >= 0 && PokeMine.config().savePickaxes && Compat.id(inv.get(slot)).endsWith("_pickaxe") && !cheap(inv.get(slot))
+			&& Ore.ofBlock(Compat.id(state.getBlock())) == null && !state.is(BlockTags.NEEDS_IRON_TOOL) && !state.is(BlockTags.NEEDS_DIAMOND_TOOL);
 	}
 
 	/** Whether there is a plain pickaxe in good shape that costs next to nothing. */

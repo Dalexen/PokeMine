@@ -93,6 +93,7 @@ public final class CraftTask extends Task {
 					}
 				}
 				if (menu != player.inventoryMenu) player.closeContainer();
+				bot.debug("Crafting {} {}", recipe.result(), failed ? "failed" : "worked");
 				bot.chores.crafted(recipe.result(), !failed);
 				return failed ? Result.FAIL : Result.SUCCESS;
 			}

@@ -2,6 +2,7 @@ package cc.noahwilliams.pokemine.bot.task;
 
 import cc.noahwilliams.pokemine.bot.Aim;
 import cc.noahwilliams.pokemine.bot.Bot;
+import cc.noahwilliams.pokemine.bot.Goal;
 import cc.noahwilliams.pokemine.bot.Task;
 import cc.noahwilliams.pokemine.compat.Compat;
 import net.minecraft.core.BlockPos;
@@ -16,6 +17,8 @@ public final class DigTask extends Task {
 	private final boolean throughOthers;
 	private final int depth;
 	private boolean force, askedForTool;
+	/** Where the player was before making a tool. Picking up the crafting table may have led them away. */
+	private BlockPos workplace;
 	private Block block;
 	private int tool = -1;
 	private int ticks, limit = 100, settled;
@@ -53,6 +56,11 @@ public final class DigTask extends Task {
 		}
 		settled = 0;
 		if (takeChildResult() == Result.FAIL && !askedForTool) return Result.FAIL;
+		if (workplace != null) {
+			BlockPos back = workplace;
+			workplace = null;
+			if (!bot.feet().equals(back)) return push(new WalkTask(bot, Goal.at(back)));
+		}
 		if (++ticks > limit) {
 			bot.debug("Gave up on breaking {} at {} after {} ticks, from {}, holding {}", Compat.id(state.getBlock()), pos.toShortString(), ticks, player.position(), player.getMainHandItem());
 			bot.terrain.avoid(pos);
@@ -61,6 +69,11 @@ public final class DigTask extends Task {
 		if (!force && !bot.terrain.breakable(pos) || bot.terrain.touchesLava(pos)) return Result.FAIL;
 
 		int slot = bot.tools.best(state, bot.silkFor(state));
+		if (!askedForTool && !force && bot.tools.tooGoodFor(slot, state)) {
+			askedForTool = true;
+			Task tool = bot.chores.cheapTool();
+			if (tool != null) return make(tool);
+		}
 		if (slot < 0) {
 			// Nothing here makes it drop. That matters for wanted blocks, but not for rock that is only in the way.
 			if (bot.isWanted(state.getBlock())) {
@@ -70,7 +83,7 @@ public final class DigTask extends Task {
 			if (state.requiresCorrectToolForDrops() && !force && !askedForTool) {
 				askedForTool = true;
 				Task tool = bot.chores.newTool();
-				if (tool != null) return push(tool);
+				if (tool != null) return make(tool);
 				if (!bot.isWorking()) return Result.RUNNING;
 			}
 			slot = bot.emptyHandSlot();
@@ -95,6 +108,11 @@ public final class DigTask extends Task {
 		if (!bot.inv.hold(slot) || !aligned) return Result.RUNNING;
 		if (mc.gameMode.continueDestroyBlock(pos, aim.face())) Compat.swing(player, true);
 		return Result.RUNNING;
+	}
+
+	private Result make(Task tool) {
+		workplace = bot.feet();
+		return push(tool);
 	}
 
 	@Override

@@ -54,6 +54,12 @@ public final class Chores {
 		return bot.isDoing(SequenceTask.class) ? null : tools(PokeMine.config(), null);
 	}
 
+	/** A task that makes a stone pickaxe in the middle of other work, so that a better one is not worn out, or null. */
+	public Task cheapTool() {
+		Config config = PokeMine.config();
+		return bot.isDoing(SequenceTask.class) || !config.craftTools ? null : cheapPickaxe(config, bot.building(), null);
+	}
+
 	/** Stops when something needed cannot be crafted, for example because the server only allows known recipes. */
 	public void crafted(String result, boolean worked) {
 		BuildBlock block = bot.building();
@@ -184,6 +190,7 @@ public final class Chores {
 			return task;
 		}
 		if (!bot.terrain.state(feet).isAir() || !bot.terrain.supports(feet.below())) return null;
+		bot.debug("Torch at {}, light {}, last {} {}", feet.toShortString(), level.getBrightness(LightLayer.BLOCK, feet), lastTorch, lastTorch == null ? "" : Compat.id(bot.terrain.state(lastTorch).getBlock()));
 		nextTorch = bot.ticks() + 20;
 		return new PlaceTask(bot, "torch", List.of(feet), placed -> lastTorch = placed);
 	}

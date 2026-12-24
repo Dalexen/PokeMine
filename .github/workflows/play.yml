@@ -7,7 +7,7 @@ on:
         description: Minecraft versions as a JSON list
         default: '["1.20.1", "1.20.4", "1.20.6", "1.21.1", "1.21.4", "1.21.8", "1.21.11", "26.1", "26.4.1"]'
       scenario:
-        description: Scenarios, separated by commas, "all", or "server" for two games that play together
+        description: Scenarios, separated by commas, "all", or "server" for two games that play together. Sets with a semicolon between them run at the same time.
         default: all
       jar:
         description: Use the finished jar in a normal installation of the game
@@ -18,14 +18,25 @@ permissions:
   contents: read
 
 jobs:
+  sets:
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.split.outputs.list }}
+    steps:
+      - id: split
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+        run: echo "list=$(jq -nc 'env.SCENARIO | split(";")')" >> "$GITHUB_OUTPUT"
   play:
-    name: ${{ matrix.minecraft }}
+    needs: sets
+    name: ${{ matrix.minecraft }} ${{ matrix.scenario }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         minecraft: ${{ fromJSON(inputs.versions) }}
+        scenario: ${{ fromJSON(needs.sets.outputs.list) }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -55,7 +66,7 @@ jobs:
         shell: bash
         env:
           MINECRAFT: ${{ matrix.minecraft }}
-          SCENARIO: ${{ inputs.scenario }}
+          SCENARIO: ${{ matrix.scenario }}
           JAR: ${{ inputs.jar }}
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
@@ -84,7 +95,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: play-${{ matrix.minecraft }}
+          name: play-${{ matrix.minecraft }}-${{ strategy.job-index }}
           path: |
             play.log
             host.log
