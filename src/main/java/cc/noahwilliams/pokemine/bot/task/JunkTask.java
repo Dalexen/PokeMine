@@ -3,6 +3,7 @@ package cc.noahwilliams.pokemine.bot.task;
 import cc.noahwilliams.pokemine.bot.Bot;
 import cc.noahwilliams.pokemine.bot.Inv;
 import cc.noahwilliams.pokemine.bot.Task;
+import cc.noahwilliams.pokemine.bot.Tools;
 import cc.noahwilliams.pokemine.compat.Compat;
 import cc.noahwilliams.pokemine.compat.Compat.Click;
 import java.util.Set;
@@ -35,6 +36,8 @@ public final class JunkTask extends Task {
 		for (int i = Inv.SIZE - 1; i >= 0; i--) {
 			ItemStack stack = bot.inv.get(i);
 			String id = Compat.id(stack);
+			// Worn stone pickaxes pile up, and are not worth repairing.
+			if (Tools.cheap(stack) && !Tools.fit(stack) && bot.tools.pickaxeUses(false, false) > 0) return i;
 			if (stack.isEmpty() || !JUNK.contains(id) || bot.isLoot(id)) continue;
 			if (Inv.isCobble(id) && cobble - stack.getCount() < KEEP) continue;
 			if (Inv.isFiller(id) && !Inv.isCobble(id) && filler - stack.getCount() < KEEP) continue;

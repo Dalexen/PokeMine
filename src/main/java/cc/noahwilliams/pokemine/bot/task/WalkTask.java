@@ -8,6 +8,7 @@ import cc.noahwilliams.pokemine.bot.PathFinder;
 import cc.noahwilliams.pokemine.bot.Task;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 
 /** Goes somewhere, digging, climbing and bridging as needed. Plans again when something gets in the way. */
@@ -18,6 +19,9 @@ public final class WalkTask extends Task {
 	private int plansLeft;
 	private PathFinder.Path path;
 	private int index, stuck, waiting;
+	/** Gives something to do between two steps, or null. */
+	private Supplier<Task> between = () -> null;
+	private boolean paused;
 
 	/**
 	 * @param maxNodes how hard to search for a way
@@ -37,6 +41,21 @@ public final class WalkTask extends Task {
 		this(bot, goal, 3500, 2500, 5);
 	}
 
+	/** Asks for something else to do at every step. The walk goes on when that is done, from wherever the player is then. */
+	WalkTask between(Supplier<Task> between) {
+		this.between = between;
+		return this;
+	}
+
+	private boolean pauses() {
+		Task task = between.get();
+		if (task == null) return !bot.isWorking();
+		path = null;
+		paused = true;
+		push(task);
+		return true;
+	}
+
 	private boolean reached(BlockPos feet) {
 		return goal.reached(feet.getX(), feet.getY(), feet.getZ());
 	}
@@ -52,6 +71,9 @@ public final class WalkTask extends Task {
 			if (!settled) return ++waiting > 80 ? Result.FAIL : Result.RUNNING;
 			waiting = 0;
 			if (reached(feet)) return Result.SUCCESS;
+			if (pauses()) return Result.RUNNING;
+			if (paused) plansLeft++;
+			paused = false;
 			if (plansLeft-- <= 0) return Result.FAIL;
 			int filler = PokeMine.config().bridge ? bot.inv.count(Inv::isFiller) : 0;
 			path = new PathFinder(bot.terrain, bot.tools, filler).find(feet, goal, maxNodes, maxCost);
@@ -81,6 +103,7 @@ public final class WalkTask extends Task {
 			if (straight || bot.controls.center(player, next, 0.2)) {
 				index++;
 				stuck = 0;
+				if (pauses()) return Result.RUNNING;
 				if (!straight) return Result.RUNNING;
 				return tick();
 			}

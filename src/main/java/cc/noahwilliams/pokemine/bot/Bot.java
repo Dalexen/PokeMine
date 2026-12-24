@@ -35,6 +35,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 /** Runs the tasks, one tick at a time, and looks after everything that is more urgent than mining. */
@@ -686,21 +687,26 @@ public final class Bot {
 	private Integer levelToDigOn() {
 		Config config = PokeMine.config();
 		int feet = feet().getY(), lowest = Compat.minY(mc.level) + 6;
-		boolean overworld = mc.level.dimension() == Level.OVERWORLD;
+		boolean overworld = mc.level.dimension() == Level.OVERWORLD, outside = overworld && mc.level.getBrightness(LightLayer.SKY, feet()) > 7;
 		if (overworld && building != null && building.id().contains("deepslate") && feet > -8) return -20;
 		Integer level = null;
 		if (config.level == Config.Level.CUSTOM) level = config.customY;
 		if (config.level == Config.Level.BEST) {
-			if (mc.level.dimension() == Level.NETHER) level = config.ores.contains("ancient_debris") ? 14 : null;
+			if (mc.level.dimension() == Level.NETHER) level = config.ores.contains("ancient_debris") && canMine("ancient_debris") ? 14 : null;
 			else if (overworld && building == null) level = bestLevel(config);
+			else if (overworld && building.sources().contains("tuff") && feet > -8) level = -20;
+			// Some ores are most common in high mountains. Below lower ground, the best place is not far under the surface.
+			if (overworld && level != null) level = Math.min(level, mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, feet().getX(), feet().getZ()) - 14);
 		}
-		if (level == null && overworld && mc.level.getBrightness(LightLayer.SKY, feet()) > 7) {
-			// On the surface a tunnel would only lead through the open.
-			level = feet - 14;
-		}
+		// On the surface a tunnel would only lead through the open.
+		if (level == null && outside) level = feet - 14;
 		if (level == null) return null;
 		level = Math.max(lowest, level);
-		return level == feet ? null : level;
+		return level == feet || level > feet && outside && config.level != Config.Level.CUSTOM ? null : level;
+	}
+
+	private boolean canMine(String block) {
+		return tools.best(Compat.block(block).defaultBlockState(), BuildBlock.Silk.NEUTRAL) >= 0;
 	}
 
 	private static Integer bestLevel(Config config) {

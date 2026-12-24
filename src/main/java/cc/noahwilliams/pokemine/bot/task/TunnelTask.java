@@ -53,7 +53,7 @@ public final class TunnelTask extends Task {
 				onLevel = true;
 			} else {
 				doing = Doing.LEVEL;
-				return push(new WalkTask(bot, Goal.level(level), 2500, Double.POSITIVE_INFINITY, 80));
+				return push(new WalkTask(bot, Goal.level(level), 2500, Double.POSITIVE_INFINITY, 80).between(this::onTheWay));
 			}
 		}
 		if (anchor == null) anchor = bot.feet();
@@ -93,6 +93,24 @@ public final class TunnelTask extends Task {
 			return push(new HoleTask(bot, anchor, side));
 		}
 		return advance(config, rock);
+	}
+
+	/** What there is to do on the way to the level: the same as in the tunnel, but without poke holes. */
+	private Task onTheWay() {
+		if (bot.goalReached()) {
+			if (!bot.loot().isEmpty()) return new LootTask(bot, bot.takeLoot());
+			bot.finish(Bot.Ending.GOAL, "goal");
+			return null;
+		}
+		Task chore = bot.chores.next(bot.feet().relative(player().getDirection(), -3).above(3));
+		if (chore != null || !bot.isWorking()) return chore;
+		// Rock is everywhere, so there is no need to look for it.
+		if (bot.building() != null && bot.building().where() == BuildBlock.Where.ROCK) return null;
+		if (lastScan == bot.session().blocksMined() && scanWait-- > 0) return null;
+		lastScan = bot.session().blocksMined();
+		scanWait = 8;
+		int radius = PokeMine.config().detour;
+		return DetourTask.worthIt(bot, radius) ? new DetourTask(bot, radius) : null;
 	}
 
 	/** Draws the conclusions from how the last step ended. */
@@ -182,7 +200,7 @@ public final class TunnelTask extends Task {
 
 	@Override
 	public Component status() {
-		if (!onLevel) return text("level", level);
+		if (!onLevel) return text(level < bot.feet().getY() ? "down" : "level", level);
 		if (bot.needsFuel()) return text("fuel");
 		return text("tunnel");
 	}

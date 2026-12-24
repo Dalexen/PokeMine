@@ -215,6 +215,7 @@ public final class SettingsScreen extends PokeScreen {
 	private void tools() {
 		toggle("craft_tools", config.craftTools, on -> config.craftTools = on);
 		number("tool_reserve", 1, 100, 1, config.toolReserve, n -> config.toolReserve = n);
+		toggle("save_pickaxes", config.savePickaxes, on -> config.savePickaxes = on);
 		toggle("diamond_tools", config.diamondTools, on -> config.diamondTools = on);
 		toggle("fortune", config.preferFortune, on -> config.preferFortune = on);
 		toggle("smelt", config.smelt, on -> config.smelt = on);
