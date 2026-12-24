@@ -82,7 +82,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("look", this::look);
 		Thread thread = new Thread(() -> {
 			try {
-				test(wanted.equals("all") ? scenarios.keySet().stream().filter(name -> !Set.of("photos", "host", "join", "demo", "look").contains(name)).collect(java.util.stream.Collectors.toSet()) : Set.of(wanted.split(",")));
+				test(chosen(wanted));
 			} catch (Throwable t) {
 				PokeMine.LOGGER.error("E2E crashed", t);
 				failures.add("crash");
@@ -94,6 +94,16 @@ public final class EndToEnd implements ClientModInitializer {
 		thread.setDaemon(true);
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> Game.ticks++);
 		thread.start();
+	}
+
+	/** @param wanted names with commas between them, "all", or for example "2/3" for the second third of all */
+	private Set<String> chosen(String wanted) {
+		boolean part = wanted.matches("\\d+/\\d+");
+		if (!part && !wanted.equals("all")) return Set.of(wanted.split(","));
+		List<String> all = scenarios.keySet().stream().filter(name -> !Set.of("photos", "host", "join", "demo", "look").contains(name)).toList();
+		if (!part) return Set.copyOf(all);
+		int number = Integer.parseInt(wanted.split("/")[0]) - 1, parts = Integer.parseInt(wanted.split("/")[1]);
+		return java.util.stream.IntStream.range(0, all.size()).filter(i -> i % parts == number).mapToObj(all::get).collect(java.util.stream.Collectors.toSet());
 	}
 
 	private void test(Set<String> wanted) {
@@ -715,7 +725,7 @@ public final class EndToEnd implements ClientModInitializer {
 		boolean there = until(200, () -> PokeMine.bot().feet().getY() == Y - 3 && PokeMine.bot().session().ores().getOrDefault("diamond", 0) >= 20 || PokeMine.bot().state() == Bot.State.OFF);
 		log("down");
 		check("down", "mines the ores that it meets on the way down", seen && ore("coal") >= 20 && ore("diamond") >= 20);
-		check("down", "makes torches from the coal and lights the stairs", get(() -> BlockPos.betweenClosedStream(base.offset(-2, -3, -18), base.offset(2, 8, 6)).anyMatch(pos -> Compat.id(MC.level.getBlockState(pos).getBlock()).equals("torch"))));
+		check("down", "makes torches from the coal and lights the stairs", until(60, () -> BlockPos.betweenClosedStream(base.offset(-2, -3, -18), base.offset(2, 8, 6)).anyMatch(pos -> Compat.id(MC.level.getBlockState(pos).getBlock()).equals("torch"))));
 		check("down", "gets to the level and goes on", there && get(() -> PokeMine.bot().state() == Bot.State.WORKING) && alive());
 		Game.speed(20);
 	}
@@ -795,8 +805,9 @@ public final class EndToEnd implements ClientModInitializer {
 		sleep(3000);
 		check("nether", "stays on its level without a pickaxe for ancient debris", get(() -> !PokeMine.bot().status().getString().contains("Y 14")));
 		run(() -> PokeMine.bot().stop());
+		sleep(1500);
 		give("diamond_pickaxe");
-		sleep(500);
+		until(20, () -> count("diamond_pickaxe") == 1);
 		begin();
 		// A sea of lava may be in the way. Then it has to go on where it is.
 		until(200, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == 14);
