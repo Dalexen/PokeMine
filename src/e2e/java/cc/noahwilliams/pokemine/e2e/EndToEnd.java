@@ -65,6 +65,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("sand", this::sand);
 		scenarios.put("mobs", this::mobs);
 		scenarios.put("creepers", this::creepers);
+		scenarios.put("cave", this::cave);
 		scenarios.put("edge", this::edge);
 		scenarios.put("food", this::food);
 		scenarios.put("chest", this::chest);
@@ -758,7 +759,6 @@ public final class EndToEnd implements ClientModInitializer {
 		return false;
 	}
 
-	/** Down to the level of ancient debris, through real terrain. */
 	/** Starts in the middle of a magma floor, with a tool to make first. */
 	private void magma() {
 		fresh();
@@ -779,6 +779,7 @@ public final class EndToEnd implements ClientModInitializer {
 		Game.speed(20);
 	}
 
+	/** Down to the level of ancient debris, through real terrain. */
 	private void nether() {
 		Config config = fresh();
 		command("clear @a", "gamemode spectator @a", "execute in minecraft:the_nether run tp @a 0 90 0");
@@ -917,6 +918,27 @@ public final class EndToEnd implements ClientModInitializer {
 		// Some lose sight of the player after the first hit.
 		check("creepers", "beats creepers", beaten >= 1);
 		check("creepers", "is not hurt much by most of them", safe >= 3);
+	}
+
+	/** At the edge of a deep cave with mobs that shoot up. The way down has to lead around it. */
+	private void cave() {
+		Config config = fresh();
+		arena("stone");
+		fill(-4, 1, -15, 4, 7, -2, "air");
+		enter(0, 5, -16);
+		give("iron_pickaxe", "iron_sword", "bread 16", "cobblestone 32", "torch 16");
+		run(() -> {
+			config.leaveAtHealth = 0;
+			config.customY = Y - 3;
+		});
+		command("summon skeleton " + at(1, 1, -8), "summon creeper " + at(-1, 1, -12));
+		sleep(500);
+		begin();
+		boolean there = until(90, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == Y - 3);
+		log("cave");
+		check("cave", "gets past mobs that it cannot reach", there && alive());
+		check("cave", "gets out of the line of fire", get(() -> MC.player.getHealth()) >= 8);
+		command("kill @e[type=!player]");
 	}
 
 	private void food() {

@@ -9,6 +9,7 @@
 - Leaves stairs that you can walk back up. Before, it often dug a shaft that was too steep to climb
 - In the Nether, only goes down to ancient debris if you have a pickaxe that can mine it
 - Throws out worn stone pickaxes when the inventory is full
+- Steps off magma blocks right away, and sneaks on them so that they do not burn
 
 ## 1.0.0
 

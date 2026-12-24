@@ -25,10 +25,17 @@ public final class Combat {
 	/** A creeper that has started to hiss only stops when the player is more than seven blocks away. */
 	private static final double FUSE_RANGE = 7.6;
 
+	/** Ticks without a hit before it stops trying. Each tick of just standing there counts three times. */
+	private static final int PATIENCE = 120;
+
 	private final Bot bot;
 	private final Map<Integer, Integer> ignoredUntil = new HashMap<>();
+	/** Mobs that are out of reach, for example at the bottom of a cave. They only matter again when they come close. */
+	private final Map<Integer, Integer> avoidedUntil = new HashMap<>();
+	/** Where those are, and until when to keep away from there. */
+	private final Map<BlockPos, Integer> lairs = new HashMap<>();
 	private LivingEntity target;
-	private int engaged, clock;
+	private int engaged, stalled, alarms, clock;
 
 	Combat(Bot bot) {
 		this.bot = bot;
@@ -36,7 +43,21 @@ public final class Combat {
 
 	void reset() {
 		target = null;
+		stalled = 0;
 		ignoredUntil.clear();
+		avoidedUntil.clear();
+		lairs.clear();
+	}
+
+	/** Places to stay away from. */
+	public Set<BlockPos> lairs() {
+		lairs.values().removeIf(until -> until < clock);
+		return Set.copyOf(lairs.keySet());
+	}
+
+	/** Goes up whenever there is a new place to stay away from. */
+	public int alarms() {
+		return alarms;
 	}
 
 	/** Looks for a mob that is too dangerous to stay near. */
@@ -54,6 +75,7 @@ public final class Combat {
 		double distance = Math.sqrt(entity.distanceToSqr(player));
 		if (NEUTRAL.contains(id) && !angry && !(id.contains("spider") && distance < 4)) return false;
 		boolean lit = entity instanceof Creeper creeper && creeper.getSwellDir() > 0;
+		if (!lit && avoidedUntil.getOrDefault(entity.getId(), 0) > clock && gap(player, entity) > REACH + 0.6) return false;
 		if (distance > (SHOOTERS.contains(id) ? 12 : lit ? FUSE_RANGE : 6)) return false;
 		return player.hasLineOfSight(entity);
 	}
@@ -76,7 +98,10 @@ public final class Combat {
 			if (nearest != null && nearest != target) bot.debug("{} Fighting {} at {}, {} away", bot.ticks(), Compat.id(nearest), nearest.position(), gap(player, nearest));
 			target = nearest;
 		}
-		if (target == null) return false;
+		if (target == null) {
+			if (stalled > 0) stalled--;
+			return false;
+		}
 
 		// Something that cannot be reached is ignored for a while instead of being stared at forever.
 		if (++engaged > 240) {
@@ -99,22 +124,39 @@ public final class Combat {
 			if (distance <= REACH && player.getAttackStrengthScale(0.5f) > 0.6f) hit(player);
 			return true;
 		}
+		if (distance > REACH && ++stalled > PATIENCE) {
+			avoid(player);
+			return false;
+		}
 		int weapon = bot.tools.weapon();
 		boolean ready = weapon < 0 || bot.inv.hold(weapon);
 		boolean aligned = bot.look.at(player, target.getEyePosition().add(0, -target.getBbHeight() * 0.25, 0));
 		if (distance <= REACH) {
 			if (ready && aligned && player.getAttackStrengthScale(0.5f) >= 0.95f) hit(player);
-		} else {
-			step(player, target.getX(), target.getZ());
+		} else if (!step(player, target.getX(), target.getZ())) {
+			stalled += 2;
 		}
 		return true;
+	}
+
+	/** Leaves everything alone that cannot be reached, and has the way planned again around it. */
+	private void avoid(LocalPlayer player) {
+		for (LivingEntity entity : player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(12, 5, 12), e -> isThreat(player, e))) {
+			if (gap(player, entity) <= REACH) continue;
+			bot.debug("Keeping away from {} at {}, {} away", Compat.id(entity), entity.position(), gap(player, entity));
+			avoidedUntil.put(entity.getId(), clock + 200);
+			lairs.put(entity.blockPosition().immutable(), clock + 1200);
+		}
+		stalled = 0;
+		alarms++;
+		target = null;
 	}
 
 	private void hit(LocalPlayer player) {
 		bot.debug("Hitting {} with {} health from {} away", Compat.id(target), target.getHealth(), gap(player, target));
 		Minecraft.getInstance().gameMode.attack(player, target);
 		Compat.swing(player, true);
-		engaged = 0;
+		engaged = stalled = 0;
 	}
 
 	/** Distance from the player's eyes to the nearest point of a mob. */
@@ -125,15 +167,16 @@ public final class Combat {
 		return eye.distanceTo(new Vec3(x, y, z));
 	}
 
-	/** Moves toward a point, but never over an edge or into something harmful. */
-	private void step(LocalPlayer player, double x, double z) {
+	/** Moves toward a point, but never over an edge or into something harmful. Returns whether that is possible. */
+	private boolean step(LocalPlayer player, double x, double z) {
 		double dx = x - player.getX(), dz = z - player.getZ(), length = Math.sqrt(dx * dx + dz * dz);
-		if (length < 0.1) return;
+		if (length < 0.1) return false;
 		BlockPos next = BlockPos.containing(player.getX() + dx / length * 0.9, player.getY() + 0.2, player.getZ() + dz / length * 0.9);
 		boolean safe = bot.terrain.openOrWater(next) && (bot.terrain.floor(next.below()) || bot.terrain.open(next.below()) && bot.terrain.floor(next.below(2)));
 		boolean stairs = !bot.terrain.openOrWater(next) && bot.terrain.floor(next) && bot.terrain.open(next.above()) && bot.terrain.open(next.above(2));
-		if (!safe && !stairs) return;
+		if (!safe && !stairs) return false;
 		bot.controls.moveToward(player, x, z);
 		bot.controls.jump = stairs && player.onGround();
+		return true;
 	}
 }

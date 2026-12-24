@@ -11,6 +11,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -69,6 +70,11 @@ public final class Terrain {
 
 	public boolean loaded(BlockPos pos) {
 		return level().getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
+	}
+
+	/** Whether no light gets here at all, so that mobs may appear. */
+	public boolean dark(BlockPos pos) {
+		return level().getBrightness(LightLayer.BLOCK, pos) == 0 && level().getBrightness(LightLayer.SKY, pos) == 0;
 	}
 
 	/** Whether standing on this block burns. */

@@ -57,7 +57,7 @@ public final class Bot {
 	public final Look look = new Look();
 	public final Supplies supplies = new Supplies(this);
 	public Chores chores = new Chores(this);
-	private final Combat combat = new Combat(this);
+	public final Combat combat = new Combat(this);
 	private final Minecraft mc = Minecraft.getInstance();
 
 	private State state = State.OFF;

@@ -20,7 +20,7 @@ public final class WalkTask extends Task {
 	private final double maxCost;
 	private int plansLeft;
 	private PathFinder.Path path;
-	private int index, stuck, waiting;
+	private int index, stuck, waiting, alarms;
 	/** Gives something to do between two steps, or null. */
 	private Supplier<Task> between = NOTHING;
 	private boolean paused;
@@ -68,6 +68,12 @@ public final class WalkTask extends Task {
 		BlockPos feet = bot.feet();
 		if (takeChildResult() == Result.FAIL) path = null;
 
+		// There is something ahead now that is better left alone.
+		if (path != null && alarms != bot.combat.alarms()) {
+			path = null;
+			plansLeft++;
+		}
+
 		if (path == null) {
 			boolean settled = player.onGround() || player.isInWater() || player.onClimbable();
 			if (!settled) return ++waiting > 80 ? Result.FAIL : Result.RUNNING;
@@ -78,9 +84,10 @@ public final class WalkTask extends Task {
 			paused = false;
 			if (plansLeft-- <= 0) return Result.FAIL;
 			int filler = PokeMine.config().bridge ? bot.inv.count(Inv::isFiller) : 0;
-			path = new PathFinder(bot.terrain, bot.tools, filler).find(feet, goal, maxNodes, maxCost);
+			path = new PathFinder(bot.terrain, bot.tools, filler).avoiding(bot.combat.lairs(), between != NOTHING).find(feet, goal, maxNodes, maxCost);
 			if (path == null) return Result.FAIL;
 			if (between != NOTHING) bot.debug("Way: {}", path.cells().stream().map(BlockPos::toShortString).toList());
+			alarms = bot.combat.alarms();
 			index = 1;
 			stuck = 0;
 		}

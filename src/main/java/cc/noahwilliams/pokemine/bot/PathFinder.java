@@ -8,6 +8,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -21,6 +22,9 @@ public final class PathFinder {
 	private static final double WALK = 4.6;
 	/** The extra cost of cutting off a way that is already there. */
 	private static final double CUT = 40;
+	/** The extra cost of a dark cave when digging would be safer, and of coming close to mobs that cannot be fought. */
+	private static final double DARK = 25, LAIR = 40;
+	private static final int LAIR_SIZE = 7;
 	private static final double NEVER = Double.POSITIVE_INFINITY;
 	private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
 
@@ -55,6 +59,8 @@ public final class PathFinder {
 	private final PriorityQueue<Node> queue = new PriorityQueue<>((a, b) -> Double.compare(a.total, b.total));
 	private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 	private final int filler;
+	private Set<BlockPos> lairs = Set.of();
+	private boolean shy;
 	private Goal goal;
 	/** Whether the player's head is in water already. Otherwise it never goes there. */
 	private boolean diving;
@@ -67,6 +73,18 @@ public final class PathFinder {
 		this.tools = tools;
 		this.filler = filler;
 		clearCosts.defaultReturnValue(-1);
+	}
+
+	/**
+	 * Makes it take detours.
+	 *
+	 * @param lairs places to stay away from
+	 * @param shy whether to stay out of dark caves as well, because mobs live there
+	 */
+	public PathFinder avoiding(Set<BlockPos> lairs, boolean shy) {
+		this.lairs = lairs;
+		this.shy = shy;
+		return this;
 	}
 
 	/**
@@ -224,12 +242,18 @@ public final class PathFinder {
 		});
 	}
 
-	/** Extra cost for standing right next to lava. */
+	/** Extra cost for standing right next to lava or where mobs are. */
 	private double danger(int x, int y, int z) {
-		for (Direction d : Direction.values()) {
-			if (terrain.lava(at.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ()))) return d == Direction.DOWN ? 60 : 30;
+		double cost = 0;
+		for (BlockPos lair : lairs) {
+			int dx = lair.getX() - x, dy = lair.getY() - y, dz = lair.getZ() - z;
+			if (dx * dx + dy * dy + dz * dz < LAIR_SIZE * LAIR_SIZE) cost = LAIR;
 		}
-		return 0;
+		if (shy && terrain.open(at.set(x, y, z)) && terrain.dark(at)) cost += DARK;
+		for (Direction d : Direction.values()) {
+			if (terrain.lava(at.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ()))) return cost + (d == Direction.DOWN ? 60 : 30);
+		}
+		return cost;
 	}
 
 	private static List<BlockPos> trace(Node node) {
