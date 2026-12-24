@@ -1,0 +1,33 @@
+# Builds the jars of a release and the list of downloads for the website. See tools/release.py.
+name: jars
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jars:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: "25"
+          distribution: microsoft
+      - name: Build
+        shell: bash
+        run: |
+          # Maven Central turns some requests down when there are many.
+          for wait in 60 180 300 0; do
+            python3 tools/release.py && exit 0
+            sleep $wait
+          done
+          exit 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jars
+          path: |
+            release/
+            site/downloads.js
