@@ -631,7 +631,26 @@ public final class EndToEnd implements ClientModInitializer {
 		check("spare", "digs everything else with stone pickaxes", wear("stone_pickaxe") > 60 && wear("stone_pickaxe") >= blocks - 6);
 		run(() -> config.savePickaxes = false);
 		check("spare", "uses the fastest one when told to", until(30, () -> PokeMine.bot().inv.find("iron_pickaxe"::equals) >= 0 && PokeMine.bot().inv.get(PokeMine.bot().inv.find("iron_pickaxe"::equals)).getDamageValue() > 12));
+		run(() -> PokeMine.bot().stop());
+		command("clear @a");
+		give("stone_pickaxe", item("iron_pickaxe", 0, "fortune 3"), "diamond_pickaxe");
+		sleep(500);
+		String fast = chosen();
+		run(() -> config.savePickaxes = true);
+		String saving = chosen();
+		run(() -> config.preferFortune = false);
+		String plain = chosen();
+		PokeMine.LOGGER.info("E2E INFO spare: {}, {}, {}", fast, saving, plain);
+		check("spare", "picks by speed, by Fortune and by what a pickaxe is worth", fast.equals("diamond iron iron diamond") && saving.equals("stone iron iron diamond") && plain.equals("stone stone diamond diamond"));
 		Game.speed(20);
+	}
+
+	/** The pickaxes it would take for stone, coal, diamonds and obsidian. */
+	private static String chosen() {
+		return get(() -> java.util.stream.Stream.of("stone", "coal_ore", "diamond_ore", "obsidian").map(block -> {
+			int slot = PokeMine.bot().tools.best(Compat.block(block).defaultBlockState(), cc.noahwilliams.pokemine.data.BuildBlock.Silk.NEUTRAL);
+			return slot < 0 ? "none" : Compat.id(PokeMine.bot().inv.get(slot)).replace("_pickaxe", "");
+		}).collect(java.util.stream.Collectors.joining(" ")));
 	}
 
 	/** Good pickaxes and some wood: it has to make cheaper ones before it wears those out. */

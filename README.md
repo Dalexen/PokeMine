@@ -20,8 +20,9 @@ A client-side Fabric mod for Minecraft 1.20 to 26.4.1 that mines for you with th
 
 - **Ores:** choose which of the 11 ores to collect. When one comes into view, PokeMine leaves the tunnel, follows the vein, picks everything up and walks back to the block it left. It only reacts to ores that are out in the open, so it is not X-ray.
 - **Building blocks:** choose one of about 50 blocks, such as cobblestone, stone, sand, tuff, glass or deepslate tiles, and how many you want. Which ones there are depends on your Minecraft version. PokeMine finds the raw block, then smelts and crafts it.
-- **The right tool:** it goes by speed, Fortune and Silk Touch. With Silk Touch it takes stone directly. Without it, it collects cobblestone and smelts that.
-- **New tools:** before a pickaxe breaks, it is put away and a new one is crafted from the wood you bring. Wood alone is enough to start. If there is coal, iron is smelted for an iron pickaxe.
+- **Digs down by itself:** it digs a staircase to the best level for your ores, and mines the ores it sees on the way.
+- **The right tool:** it digs with the cheapest pickaxe that does the job, so your iron, diamond and enchanted ones last. Fortune goes to the ores. With Silk Touch it takes stone directly. Without it, it collects cobblestone and smelts that.
+- **New tools:** before a pickaxe breaks, it is put away and a new one is crafted from the wood you bring. Stone ones are made before better ones wear out. Wood alone is enough to start. If there is coal, iron is smelted for an iron pickaxe.
 - **Mobs:** it defends you with your best weapon and backs away from creepers. You can turn this off.
 - **Torches:** it places them at the light level you choose and crafts more. You can turn this off.
 - **Time limit:** when the time is up, PokeMine turns off, gives you five seconds to cancel, then saves and logs off from the world or server.
@@ -32,7 +33,6 @@ It also:
 - stays away from lava and deep water, bridges caves and digs its way out from under gravel
 - logs off at low health, or when a Warden or Wither is near
 - stops before the Deep Dark, and near other players if you want
-- digs a staircase to the best level for your ores
 - throws out junk, then puts loot into chests you brought and tells you where they are
 - pauses as soon as you press a movement key
 - goes on while the game is in the background

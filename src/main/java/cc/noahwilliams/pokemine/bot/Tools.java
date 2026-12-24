@@ -143,8 +143,10 @@ public final class Tools {
 
 	/** Whether the tool in this slot is a pickaxe to spare, and this is a block that a stone one could mine as well. */
 	public boolean tooGoodFor(int slot, BlockState state) {
-		return slot >= 0 && PokeMine.config().savePickaxes && Compat.id(inv.get(slot)).endsWith("_pickaxe") && !cheap(inv.get(slot))
-			&& Ore.ofBlock(Compat.id(state.getBlock())) == null && !state.is(BlockTags.NEEDS_IRON_TOOL) && !state.is(BlockTags.NEEDS_DIAMOND_TOOL);
+		if (slot < 0 || !PokeMine.config().savePickaxes || state.is(BlockTags.NEEDS_IRON_TOOL) || state.is(BlockTags.NEEDS_DIAMOND_TOOL)) return false;
+		ItemStack stack = inv.get(slot);
+		if (!Compat.id(stack).endsWith("_pickaxe") || cheap(stack)) return false;
+		return Ore.ofBlock(Compat.id(state.getBlock())) == null || !PokeMine.config().preferFortune || Compat.enchantment(stack, "fortune") == 0;
 	}
 
 	/** Whether there is a plain pickaxe in good shape that costs next to nothing. */

@@ -14,6 +14,8 @@ What it is doing is a stack of tasks. The one on top runs. It can put another on
 4. Walk back to the tunnel.
 5. Poke the next hole, or dig on to where the next holes go.
 
+On the way down to the level it wants, `WalkTask` asks for the same things at every step, and `DetourTask` mines the ores that can be seen from the stairs.
+
 Because the place in the tunnel is remembered, every detour ends where it began. For sand and other blocks on the surface, `SurfaceTask` takes the place of the tunnel.
 
 Fighting, eating, coming up for air and digging out of gravel come before all of this. So do the reasons to stop: time, health, danger.
@@ -24,13 +26,15 @@ Fighting, eating, coming up for air and digging out of gravel come before all of
 
 ## Finding a way
 
-`PathFinder` is an A* search over places to stand. It can dig, climb and drop, and bridge gaps with spare blocks. Costs are roughly in ticks, so it digs through a wall when that is faster than walking around. It never lets lava or water in by breaking a block, and it keeps the player's head above water.
+`PathFinder` is an A* search over places to stand. It can dig, climb and drop, and bridge gaps with spare blocks. Costs are roughly in ticks, so it digs through a wall when that is faster than walking around. It never lets lava or water in by breaking a block, and it keeps the player's head above water. Taking away the floor of a place it could walk back through costs extra, so stairs stay stairs.
 
 ## Supplies
 
 `Supplies` works back from what is needed to what is in the inventory. An iron pickaxe, for example, can start from logs, raw iron, coal and cobblestone. Crafting tables and furnaces are placed next to the player and packed up again.
 
 `BuildBlock` holds the chain for every building block, and what Silk Touch changes about it.
+
+`Tools` takes the cheapest tool that makes a block drop what is wanted. Silk Touch and Fortune come first where they matter. `Chores` makes a stone pickaxe as soon as only better ones are left.
 
 ## Many Minecraft versions
 

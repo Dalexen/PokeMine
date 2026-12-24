@@ -125,7 +125,7 @@
 	"pokemine.option.craft_torches": "Craft torches",
 	"pokemine.option.craft_torches.tip": "Makes torches from coal and wood when they run out, and keeps enough wood for a pickaxe.",
 	"pokemine.option.junk": "Throw out junk",
-	"pokemine.option.junk.tip": "When the inventory is full, throws away stone, dirt and the like that you did not ask for. 64 blocks are kept for crafting and bridges.",
+	"pokemine.option.junk.tip": "When the inventory is full, throws away stone, dirt, worn stone pickaxes and the like that you did not ask for. 64 blocks are kept for crafting and bridges.",
 	"pokemine.option.chests": "Use chests",
 	"pokemine.option.chests.tip": "When the inventory is full, puts the loot into chests that you have with you and leaves them there. The summary tells you where.",
 
