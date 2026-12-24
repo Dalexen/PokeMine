@@ -65,7 +65,7 @@ Choose the block to collect. The text below the blocks says how PokeMine gets it
 
 | Setting | At first | |
 | --- | --- | --- |
-| Stop after … minutes | 60 | Turns PokeMine off after this time. Pauses do not count. |
+| Stop after … minutes | 60 | Turns PokeMine off after this time. Pauses do not count, but on a server the time also runs while you have a menu open. |
 | Log off when time is up | on | Saves and leaves the world, or disconnects from the server, when the time is up. You get 5 seconds to cancel. |
 | Log off when done | off | Also logs off when PokeMine stops for another reason, such as having enough blocks, a full inventory or no tools. |
 | Show status | on | Shows what PokeMine is doing in the top left corner. |

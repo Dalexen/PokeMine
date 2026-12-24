@@ -60,6 +60,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("food", this::food);
 		scenarios.put("chest", this::chest);
 		scenarios.put("takeover", this::takeover);
+		scenarios.put("death", this::death);
 		scenarios.put("world", this::world);
 		scenarios.put("health", this::health);
 		scenarios.put("timer", this::timer);
@@ -149,7 +150,13 @@ public final class EndToEnd implements ClientModInitializer {
 		command("gamemode spectator @a", "tp @a " + base.getX() + " " + (Y + 30) + " 0 0 0", "clear @a", "effect give @a instant_health 1 10 true", "effect give @a saturation 1 10 true");
 		sleep(2000);
 		until(20, () -> MC.level.getChunkSource().hasChunk((base.getX() + 24) >> 4, 1) && MC.level.getChunkSource().hasChunk((base.getX() - 24) >> 4, -2));
-		if (block != null) fill(-14, -5, -20, 14, 9, 54, block);
+		if (block == null) return;
+		// It fails while a part of the area is not loaded yet.
+		for (int i = 0; i < 20; i++) {
+			fill(-14, -5, -20, 14, 9, 54, block);
+			if (until(3, () -> !MC.level.getBlockState(base.offset(0, 0, -19)).isAir())) return;
+		}
+		throw new IllegalStateException("The arena was not built");
 	}
 
 	private String at(int x, int y, int z) {
@@ -655,6 +662,22 @@ public final class EndToEnd implements ClientModInitializer {
 		Game.speed(20);
 	}
 
+	private void death() {
+		fresh();
+		arena("stone");
+		enter(0, 0, -16);
+		give("iron_pickaxe");
+		begin();
+		sleep(500);
+		command("kill @a");
+		check("death", "stops when the player dies", until(5, () -> PokeMine.bot().state() == Bot.State.OFF && PokeMine.bot().session().reason().getString().contains("died")));
+		run(() -> {
+			MC.player.respawn();
+			Compat.setScreen(null);
+		});
+		until(10, () -> MC.player != null && MC.player.isAlive());
+	}
+
 	private void health() {
 		fresh();
 		arena("stone");
@@ -662,8 +685,11 @@ public final class EndToEnd implements ClientModInitializer {
 		give("iron_pickaxe");
 		begin();
 		sleep(500);
+		// With a screen open, because that must not keep it from watching out.
+		run(() -> Compat.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(MC.player)));
+		sleep(500);
 		command("damage @p 15");
-		check("health", "leaves the world when health is low", until(20, () -> MC.level == null && Compat.screen() instanceof SummaryScreen));
+		check("health", "leaves the world when health is low, even behind a screen", until(20, () -> MC.level == null && Compat.screen() instanceof SummaryScreen));
 		screenshot("summary-health");
 		run(() -> Compat.setScreen(new TitleScreen()));
 		sleep(1000);

@@ -220,7 +220,7 @@ public final class Bot {
 		session.reason = Component.translatable("pokemine.end." + why);
 		if (mc.player == null) return;
 		boolean leave = switch (ending) {
-			case USER, LOST -> false;
+			case USER -> false;
 			case TIME -> config.logOffAfterTime;
 			case DANGER -> true;
 			default -> config.logOffWhenDone;
@@ -260,14 +260,18 @@ public final class Bot {
 		LocalPlayer player = mc.player;
 		long now = System.nanoTime();
 		suspended = isInTheWay(Compat.screen());
-		if (suspended) {
+		boolean paused = mc.isPaused();
+		if (!paused) {
+			session.time(Math.min(now - lastNanos, 1_000_000_000L));
+			ticks++;
+		}
+		lastNanos = now;
+		if (suspended || paused) {
 			controls.releaseAll();
-			lastNanos = now;
+			// The game goes on behind the screen, and so do its dangers and the time limit.
+			if (!paused) watch(player);
 			return;
 		}
-		session.time(Math.min(now - lastNanos, 1_000_000_000L));
-		lastNanos = now;
-		ticks++;
 		if (PokeMine.config().pauseOnInput && Compat.screen() == null && controls.playerTookOver()) {
 			pause(Component.translatable("pokemine.chat.takeover"));
 			return;
