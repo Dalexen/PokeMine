@@ -687,9 +687,11 @@ public final class EndToEnd implements ClientModInitializer {
 		run(() -> config.detour = 8);
 		Game.speed(60);
 		begin();
+		// It may walk over the andesite again once there is room for it, so what counts is that it was gone.
+		boolean thrown = until(60, () -> PokeMine.bot().inv.count("andesite") < 192);
 		boolean stored = until(120, () -> !PokeMine.bot().session().chests().isEmpty() || PokeMine.bot().state() == Bot.State.OFF) && get(() -> !PokeMine.bot().session().chests().isEmpty());
 		log("chest");
-		check("chest", "throws out andesite", count("andesite") < 192);
+		check("chest", "throws out andesite", thrown);
 		check("chest", "fills a chest and remembers where it is", stored && count("raw_iron") + count("raw_copper") < 832 + 640);
 		Game.speed(20);
 	}
