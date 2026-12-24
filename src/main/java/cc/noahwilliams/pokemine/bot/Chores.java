@@ -6,6 +6,7 @@ import cc.noahwilliams.pokemine.bot.task.JunkTask;
 import cc.noahwilliams.pokemine.bot.task.PlaceTask;
 import cc.noahwilliams.pokemine.bot.task.SequenceTask;
 import cc.noahwilliams.pokemine.bot.task.StoreTask;
+import cc.noahwilliams.pokemine.bot.task.WalkTask;
 import cc.noahwilliams.pokemine.compat.Compat;
 import cc.noahwilliams.pokemine.data.BuildBlock;
 import java.util.List;
@@ -22,7 +23,7 @@ public final class Chores {
 	private BlockPos lastTorch;
 	private boolean triedSword, triedShovel;
 	/** When to try again after something did not work, so that it is not tried on every tick. */
-	private int nextTool, nextStone, nextSmelt, nextTorch;
+	private int nextTool, nextStone, nextSmelt, nextTorch, nextStep;
 	private int failedCrafts;
 	/** How often it tried to make a stone or an iron pickaxe since there was one, to give up when that never works. */
 	private int stoneTries, ironTries;
@@ -39,13 +40,22 @@ public final class Chores {
 	 */
 	public Task next(BlockPos away) {
 		Config config = PokeMine.config();
-		Task task = tools(config, away);
+		Task task = stepOff();
+		if (task != null) return task;
+		task = tools(config, away);
 		if (task != null || !bot.isWorking()) return task;
 		task = room(config, away);
 		if (task != null || !bot.isWorking()) return task;
 		task = process(config);
 		if (task != null || !bot.isWorking()) return task;
 		return torch(config);
+	}
+
+	/** A task that leaves a floor that burns, or null when there is no need. */
+	public Task stepOff() {
+		if (!bot.terrain.hot(bot.feet().below()) || bot.ticks() < nextStep) return null;
+		nextStep = bot.ticks() + 100;
+		return new WalkTask(bot, Goal.safeFloor(bot.terrain));
 	}
 
 	/** A task that makes a new tool in the middle of other work, or null when there is no need or no way to. */

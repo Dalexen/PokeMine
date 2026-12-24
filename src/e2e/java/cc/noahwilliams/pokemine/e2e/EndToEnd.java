@@ -54,6 +54,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("down", this::down);
 		scenarios.put("stairs", this::stairs);
 		scenarios.put("lava", this::lava);
+		scenarios.put("magma", this::magma);
 		scenarios.put("gravel", this::gravel);
 		scenarios.put("water", this::water);
 		scenarios.put("stone", this::stone);
@@ -758,6 +759,26 @@ public final class EndToEnd implements ClientModInitializer {
 	}
 
 	/** Down to the level of ancient debris, through real terrain. */
+	/** Starts in the middle of a magma floor, with a tool to make first. */
+	private void magma() {
+		fresh();
+		arena("stone");
+		fill(-2, -1, -18, 2, -1, -14, "magma_block");
+		enter(0, 0, -16);
+		give("diamond_pickaxe", "oak_log 4", "bread 8", "cobblestone 16");
+		command("effect give @a instant_health 1 10 true");
+		Game.speed(40);
+		sleep(500);
+		begin();
+		boolean made = until(60, () -> PokeMine.bot().tools.hasCheapPickaxe());
+		check("magma", "steps off the magma and makes a tool", made && get(() -> !PokeMine.bot().terrain.hot(PokeMine.bot().feet().below())));
+		int before = get(() -> PokeMine.bot().session().blocksMined());
+		check("magma", "goes on mining", until(60, () -> PokeMine.bot().session().blocksMined() > before + 20) && alive());
+		log("magma");
+		check("magma", "is hardly hurt", get(() -> MC.player.getHealth()) >= 16);
+		Game.speed(20);
+	}
+
 	private void nether() {
 		Config config = fresh();
 		command("clear @a", "gamemode spectator @a", "execute in minecraft:the_nether run tp @a 0 90 0");

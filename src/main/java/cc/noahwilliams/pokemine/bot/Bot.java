@@ -6,6 +6,7 @@ import cc.noahwilliams.pokemine.bot.task.BreatheTask;
 import cc.noahwilliams.pokemine.bot.task.DigTask;
 import cc.noahwilliams.pokemine.bot.task.EatTask;
 import cc.noahwilliams.pokemine.bot.task.SmeltTask;
+import cc.noahwilliams.pokemine.bot.task.StationTask;
 import cc.noahwilliams.pokemine.bot.task.SurfaceTask;
 import cc.noahwilliams.pokemine.bot.task.TunnelTask;
 import cc.noahwilliams.pokemine.compat.Compat;
@@ -338,6 +339,8 @@ public final class Bot {
 		if (state != State.WORKING) return;
 		// Fighting or eating may come up in the middle of a bridge.
 		if (!controls.sneak && ledge(player) != null) controls.sneak = true;
+		// Magma does not burn those who sneak, but tables and furnaces do not open for them.
+		if (terrain.hot(feet().below()) && !isDoing(StationTask.class)) controls.sneak = true;
 		controls.apply();
 	}
 

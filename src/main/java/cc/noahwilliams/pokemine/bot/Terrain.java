@@ -71,6 +71,11 @@ public final class Terrain {
 		return level().getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
 	}
 
+	/** Whether standing on this block burns. */
+	public boolean hot(BlockPos pos) {
+		return state(pos).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK);
+	}
+
 	public boolean lava(BlockPos pos) {
 		return state(pos).getFluidState().is(FluidTags.LAVA);
 	}

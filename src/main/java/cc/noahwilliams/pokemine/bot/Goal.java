@@ -77,6 +77,21 @@ public interface Goal {
 		};
 	}
 
+	/** Anywhere with a floor that does no harm. */
+	static Goal safeFloor(Terrain terrain) {
+		return new Goal() {
+			@Override
+			public boolean reached(int x, int y, int z) {
+				return terrain.floor(new BlockPos(x, y - 1, z));
+			}
+
+			@Override
+			public double distance(int x, int y, int z) {
+				return 0;
+			}
+		};
+	}
+
 	/** Anywhere on this level. */
 	static Goal level(int level) {
 		return new Goal() {

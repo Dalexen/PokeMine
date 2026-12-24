@@ -56,7 +56,11 @@ public final class TunnelTask extends Task {
 				return push(new WalkTask(bot, Goal.level(level), 2500, Double.POSITIVE_INFINITY, 80).between(this::onTheWay));
 			}
 		}
-		if (anchor == null) anchor = bot.feet();
+		if (anchor == null) {
+			Task step = bot.chores.stepOff();
+			if (step != null) return push(step);
+			anchor = bot.feet();
+		}
 
 		if (bot.goalReached()) {
 			if (!bot.loot().isEmpty()) return push(new LootTask(bot, bot.takeLoot()));
