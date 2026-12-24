@@ -19,6 +19,8 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class PathFinder {
 	private static final double WALK = 4.6;
+	/** The extra cost of cutting off a way that is already there. */
+	private static final double CUT = 40;
 	private static final double NEVER = Double.POSITIVE_INFINITY;
 	private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
 
@@ -135,10 +137,10 @@ public final class PathFinder {
 		// Straight ahead, or down if there is nothing to stand on.
 		if (head + feet < NEVER) {
 			if (floor(x, y - 1, z)) {
-				offer(n, x, y, z, WALK + head + feet + danger(x, y, z), n.bridged);
+				offer(n, x, y, z, WALK + head + feet + danger(x, y, z) + (head + feet > 0 && undermines(n, x, y, y + 1, z) ? CUT : 0), n.bridged);
 				// Down a step by digging away the floor in front.
 				double below = clear(x, y - 1, z);
-				if (below < NEVER && floor(x, y - 2, z)) offer(n, x, y - 1, z, WALK + 2 + head + feet + below + danger(x, y - 1, z) + (undermines(n, x, z) ? 40 : 0), n.bridged);
+				if (below < NEVER && floor(x, y - 2, z)) offer(n, x, y - 1, z, WALK + 2 + head + feet + below + danger(x, y - 1, z) + (undermines(n, x, y - 1, y + 1, z) ? CUT : 0), n.bridged);
 			} else {
 				for (int drop = 1; drop <= 3; drop++) {
 					if (!terrain.openOrWater(at.set(x, y - drop, z))) break;
@@ -160,12 +162,18 @@ public final class PathFinder {
 	}
 
 	/**
-	 * Whether going down there from here takes away a step that leads back up, either one on the way here or one that is
-	 * in the world already. Without this, stairs that turn back become a shaft that nobody can climb.
+	 * Whether digging out these blocks takes away the floor of a place to stand, either one on the way here or one that
+	 * is in the world already. Without this, stairs that turn back become a shaft that nobody can climb.
 	 */
-	private boolean undermines(Node n, int x, int z) {
-		if (n.from != null && n.from.x == x && n.from.z == z && n.from.y == n.y + 1) return true;
-		return floor(x, n.y, z) && terrain.open(at.set(x, n.y + 1, z)) && terrain.open(at.set(x, n.y + 2, z));
+	private boolean undermines(Node n, int x, int low, int high, int z) {
+		Node step = n.from;
+		for (int i = 0; i < 12 && step != null; i++, step = step.from) {
+			if (step.x == x && step.z == z && step.y > low && step.y <= high + 1) return true;
+		}
+		for (int y = low; y <= high; y++) {
+			if (floor(x, y, z) && terrain.open(at.set(x, y + 1, z)) && terrain.open(at.set(x, y + 2, z))) return true;
+		}
+		return false;
 	}
 
 	/** Straight down, but only out of a tree or off a pillar. Anywhere else, stairs are better because they also lead up. */
