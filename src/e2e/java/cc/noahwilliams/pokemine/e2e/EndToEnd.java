@@ -824,6 +824,11 @@ public final class EndToEnd implements ClientModInitializer {
 			// Far out over the edge, and still on the way out.
 			boolean out = until(60, () -> {
 				boolean now = MC.player.onGround() && MC.player.isShiftKeyDown() && over() > 0.6;
+				if (now) {
+					// The furthest it gets, and still moving. Without sneaking, the player would slip off now.
+					MC.player.setPos(MC.player.getX(), MC.player.getY(), PokeMine.bot().feet().getZ() + 0.27);
+					MC.player.setDeltaMovement(0, -0.08, 0.04);
+				}
 				if (now) switch (how) {
 					case "stop" -> PokeMine.bot().stop();
 					case "pause" -> PokeMine.toggle();
