@@ -113,9 +113,28 @@ public final class Terrain {
 		return state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES);
 	}
 
-	/** Whether breaking this block would let lava out. */
+	/** Whether breaking this block would let lava out, also by bringing down sand or gravel that holds it back. */
 	public boolean touchesLava(BlockPos pos) {
+		if (nextToLava(pos) || columnHoldsLava(pos.relative(Direction.UP))) return true;
+		// Sand and gravel can hang in the air until something changes beside them.
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			BlockPos side = pos.relative(d);
+			if (falls(side) && open(side.relative(Direction.DOWN)) && columnHoldsLava(side)) return true;
+		}
+		return false;
+	}
+
+	private boolean nextToLava(BlockPos pos) {
 		for (Direction d : Direction.values()) if (lava(pos.relative(d))) return true;
+		return false;
+	}
+
+	/** Whether there is lava next to the sand or gravel that starts here and goes up from here. */
+	private boolean columnHoldsLava(BlockPos pos) {
+		for (int i = 0; i < 64 && falls(pos); i++) {
+			if (nextToLava(pos)) return true;
+			pos = pos.relative(Direction.UP);
+		}
 		return false;
 	}
 

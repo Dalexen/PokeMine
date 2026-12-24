@@ -382,7 +382,7 @@ public final class Bot {
 		}
 		lastHealth = player.getHealth();
 		if (config.leaveAtHealth > 0 && (player.getHealth() <= config.leaveAtHealth || player.isInLava())) {
-			finish(Ending.DANGER, "health");
+			finish(Ending.DANGER, player.isInLava() ? "lava" : "health");
 			return false;
 		}
 		if (config.timeLimit > 0 && secondsLeft() == 0) {

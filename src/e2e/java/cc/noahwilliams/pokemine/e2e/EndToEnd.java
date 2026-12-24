@@ -50,6 +50,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("tools", this::tools);
 		scenarios.put("wood", this::wood);
 		scenarios.put("lava", this::lava);
+		scenarios.put("gravel", this::gravel);
 		scenarios.put("water", this::water);
 		scenarios.put("stone", this::stone);
 		scenarios.put("silk", this::silk);
@@ -422,6 +423,25 @@ public final class EndToEnd implements ClientModInitializer {
 		log("lava");
 		check("lava", "goes around the lava and bridges the gap", across && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
 		check("lava", "is not hurt", get(() -> MC.player.getHealth() >= 18));
+		Game.speed(20);
+	}
+
+	/** Gravel in the way that holds back a lake of lava. It comes down when the lowest block of it is mined. */
+	private void gravel() {
+		Config config = fresh();
+		arena("stone");
+		fill(-3, 1, -12, 3, 3, -9, "gravel");
+		fill(-3, 4, -12, 3, 5, -9, "lava");
+		enter(0, 0, -17);
+		give("iron_pickaxe", "bread 8", "cobblestone 64");
+		run(() -> config.tunnelLength = 0);
+		Game.speed(60);
+		begin();
+		boolean across = until(120, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getZ() - base.getZ() >= 0);
+		log("gravel");
+		check("gravel", "gets past the gravel below the lava", across && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
+		check("gravel", "is not hurt", alive() && get(() -> MC.player.getHealth() >= 18));
+		check("gravel", "leaves the lava where it is", get(() -> !MC.level.getBlockState(base.offset(0, 1, -10)).getFluidState().is(net.minecraft.tags.FluidTags.LAVA)));
 		Game.speed(20);
 	}
 
@@ -810,7 +830,6 @@ public final class EndToEnd implements ClientModInitializer {
 		}
 	}
 
-	/** Plays on the world of {@link #host}, as on any server. */
 	/** Stops in different ways while the player sneaks at the edge of a bridge, high above the ground. */
 	private void edge() {
 		for (String how : new String[] {"stop", "pause", "menu", "time"}) {
@@ -1017,6 +1036,7 @@ public final class EndToEnd implements ClientModInitializer {
 		sleep(5000);
 	}
 
+	/** Plays on the world of {@link #host}, as on any server. */
 	private void join() {
 		Config config = fresh();
 		run(() -> config.allowedServers.clear());
