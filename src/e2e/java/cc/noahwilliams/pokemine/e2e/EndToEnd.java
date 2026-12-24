@@ -934,7 +934,7 @@ public final class EndToEnd implements ClientModInitializer {
 		for (int i = 0; i < 90 && get(() -> PokeMine.bot().state()) == Bot.State.WORKING; i++) {
 			sleep(5000);
 			lowest = Math.min(lowest, get(() -> MC.player == null ? 999 : MC.player.blockPosition().getY()));
-			if (i == 50) screenshot("demo-below");
+			if (i % 10 == 5) screenshot("demo-" + i);
 		}
 		Game.speed(20);
 		log("demo");
@@ -947,7 +947,7 @@ public final class EndToEnd implements ClientModInitializer {
 		BlockPos west = get(() -> chestSpot(start));
 		BlockPos east = west.east();
 		command("setblock " + west.getX() + " " + west.getY() + " " + west.getZ() + " chest[facing=south,type=right]", "setblock " + east.getX() + " " + east.getY() + " " + east.getZ() + " chest[facing=south,type=left]",
-			"tp @a " + (west.getX() + 1) + " " + west.getY() + " " + (west.getZ() + 1) + ".6 180 45");
+			"tp @a " + west.getX() + ".5 " + west.getY() + " " + (west.getZ() + 1) + ".6 180 45");
 		sleep(1500);
 		Map<String, Integer> gained = gained();
 		run(() -> MC.gameMode.useItemOn(MC.player, net.minecraft.world.InteractionHand.MAIN_HAND,
@@ -968,9 +968,9 @@ public final class EndToEnd implements ClientModInitializer {
 		PokeMine.LOGGER.info("E2E INFO demo: chest at {} holds {}", west.toShortString(), inside);
 		check("demo", "everything it got is in the chest", inside.equals(gained) && gained().isEmpty() && !inside.isEmpty());
 		run(() -> MC.player.closeContainer());
-		command("tp @a " + (west.getX() + 1) + " " + west.getY() + " " + (west.getZ() + 3) + ".0 180 25");
 		sleep(2000);
 		screenshot("demo-chest");
+		check("demo", "stands safely in front of the chest", get(() -> MC.player.onGround() && !MC.player.isInWall()));
 		leave();
 		check("demo", "saves the world and leaves it", get(() -> MC.level == null && MC.getSingleplayerServer() == null));
 	}
