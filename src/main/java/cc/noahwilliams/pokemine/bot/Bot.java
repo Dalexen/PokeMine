@@ -71,7 +71,7 @@ public final class Bot {
 	private Vec3 lastPosition;
 	private int ticks, menuTicks, leaveTicks = -1, foodPause, warnedTool;
 	/** For noticing that nothing happens any more: since when, where and after how many blocks, and how often already. */
-	private int minedAt, movedAt, minedBefore, hangs;
+	private int minedAt, movedAt, minedBefore, hangs, lastAnswer;
 	private Vec3 stoodAt;
 	private long lastNanos;
 	private float lastHealth;
@@ -159,7 +159,7 @@ public final class Bot {
 		skipped.clear();
 		terrain.forget();
 		combat.reset();
-		ticks = warnedTool = minedAt = movedAt = minedBefore = hangs = 0;
+		ticks = lastAnswer = warnedTool = minedAt = movedAt = minedBefore = hangs = 0;
 		stoodAt = null;
 		leaveTicks = -1;
 		updateWanted();
@@ -413,10 +413,15 @@ public final class Bot {
 		return false;
 	}
 
-	/** How many ticks the server takes to answer. */
+	/** How many ticks the server takes to answer, at most two seconds. */
 	public int lag() {
 		var info = mc.player == null || mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
-		return info == null ? 0 : Math.max(0, Math.min(40, info.getLatency() / 50));
+		return Math.min(40, Math.max(lastAnswer, info == null ? 0 : info.getLatency() / 50));
+	}
+
+	/** Remembers how long an answer took. The list of players only knows an average over minutes. */
+	public void answered(int ticks) {
+		lastAnswer = ticks;
 	}
 
 	private void runTasks() {

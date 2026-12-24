@@ -17,6 +17,7 @@ public final class DigTask extends Task {
 	private final int depth;
 	private boolean force, askedForTool;
 	private Block block;
+	private int tool = -1;
 	private int ticks, limit = 100, settled;
 
 	/** @param throughOthers whether blocks that are in the way may be broken as well */
@@ -53,7 +54,7 @@ public final class DigTask extends Task {
 		settled = 0;
 		if (takeChildResult() == Result.FAIL && !askedForTool) return Result.FAIL;
 		if (++ticks > limit) {
-			bot.debug("Gave up on breaking {} at {}", Compat.id(state.getBlock()), pos);
+			bot.debug("Gave up on breaking {} at {} after {} ticks, from {}, holding {}", Compat.id(state.getBlock()), pos.toShortString(), ticks, player.position(), player.getMainHandItem());
 			bot.terrain.avoid(pos);
 			return Result.FAIL;
 		}
@@ -74,7 +75,8 @@ public final class DigTask extends Task {
 			}
 			slot = bot.emptyHandSlot();
 		}
-		if (block != state.getBlock()) {
+		if (block != state.getBlock() || tool != slot) {
+			tool = slot;
 			block = state.getBlock();
 			double speed = Math.max(1, bot.tools.speed(state));
 			limit = ticks + 80 + (int) (state.getDestroySpeed(bot.terrain.level(), pos) * 100 / speed * (player.isInWater() ? 6 : 2));

@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.block.Block;
@@ -98,7 +99,18 @@ public final class Terrain {
 	/** Whether the player can stand on this block. */
 	public boolean floor(BlockPos pos) {
 		BlockState state = state(pos);
-		return (traits(state.getBlock()) & FLOOR) != 0 && state.isFaceSturdy(level(), pos, Direction.UP);
+		return (traits(state.getBlock()) & FLOOR) != 0 && (state.isFaceSturdy(level(), pos, Direction.UP) || state.is(BlockTags.LEAVES));
+	}
+
+	/** Whether something can be put on top of this block. Unlike the player, a torch does not stay on leaves. */
+	public boolean supports(BlockPos pos) {
+		return floor(pos) && !state(pos).is(BlockTags.LEAVES);
+	}
+
+	/** Whether this is a part of a tree. */
+	boolean tree(BlockPos pos) {
+		BlockState state = state(pos);
+		return state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES);
 	}
 
 	/** Whether breaking this block would let lava out. */

@@ -48,6 +48,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("ui", this::ui);
 		scenarios.put("ores", this::ores);
 		scenarios.put("tools", this::tools);
+		scenarios.put("wood", this::wood);
 		scenarios.put("lava", this::lava);
 		scenarios.put("water", this::water);
 		scenarios.put("stone", this::stone);
@@ -207,9 +208,28 @@ public final class EndToEnd implements ClientModInitializer {
 		return config;
 	}
 
+	/** The blocks around the player, layer by layer, for finding out why it did not get anywhere. */
+	private static void surroundings() {
+		run(() -> {
+			BlockPos feet = PokeMine.bot().feet();
+			PokeMine.LOGGER.info("E2E INFO at {}, ground {}, water {}, {}", MC.player.position(), MC.player.onGround(), MC.player.isInWater(), feet);
+			for (int y = 2; y >= -4; y--) {
+				for (int z = -3; z <= 3; z++) {
+					StringBuilder line = new StringBuilder();
+					for (int x = -3; x <= 3; x++) line.append(Compat.id(MC.level.getBlockState(feet.offset(x, y, z)).getBlock())).append(' ');
+					PokeMine.LOGGER.info("E2E INFO y {} z {}: {}", y, z, line);
+				}
+			}
+		});
+	}
+
 	private static void begin() {
 		run(PokeMine::requestStart);
 		sleep(200);
+		if (get(() -> PokeMine.bot().state()) != Bot.State.WORKING) {
+			surroundings();
+			screenshot("did-not-start");
+		}
 		if (get(() -> PokeMine.bot().state()) != Bot.State.WORKING) throw new IllegalStateException("Did not start: " + get(() -> String.valueOf(PokeMine.bot().whyNot())));
 	}
 
@@ -517,13 +537,27 @@ public final class EndToEnd implements ClientModInitializer {
 		Game.speed(20);
 	}
 
+	/** Nothing but wood: it has to make a wooden pickaxe, and a stone one from what that mines. */
+	private void wood() {
+		fresh();
+		arena("stone");
+		enter(0, 0, -16);
+		give("oak_log 5", "bread 4");
+		Game.speed(60);
+		begin();
+		check("wood", "makes a wooden pickaxe", until(30, () -> PokeMine.bot().inv.count("wooden_pickaxe") == 1));
+		check("wood", "makes a stone pickaxe when that is worn", until(90, () -> PokeMine.bot().inv.count("stone_pickaxe") == 1));
+		log("wood");
+		Game.speed(20);
+	}
+
 	/** Everything that depends on answers from the server, with a server that takes more than half a second for them. */
 	private void lag() {
 		Config config = fresh();
-		arena("andesite");
+		arena("stone");
 		fill(5, 1, -13, 8, 1, -13, "iron_ore");
 		enter(0, 0, -16);
-		give(item("stone_pickaxe", 118), "oak_log 6", "bread 4", "coal 4", "raw_iron 3", "torch 16");
+		give(item("stone_pickaxe", 105), "oak_log 6", "bread 4", "coal 4", "raw_iron 3", "torch 16");
 		Game.speed(40);
 		Game.lag(350);
 		sleep(1000);
@@ -533,6 +567,9 @@ public final class EndToEnd implements ClientModInitializer {
 		check("lag", "follows the iron vein", until(60, () -> ore("iron") == 4));
 		log("lag");
 		run(() -> PokeMine.bot().stop());
+		arena("andesite");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "bread 4", "torch 16");
 		run(() -> {
 			config.mode = Config.Mode.BLOCKS;
 			config.block = "polished_andesite";

@@ -97,7 +97,10 @@ public final class WalkTask extends Task {
 		}
 
 		int up = next.getY() - here.getY();
+		boolean straightDown = next.getX() == here.getX() && next.getZ() == here.getZ();
 		if (feet.equals(here)) {
+			// To the middle first, or the player hangs on the blocks around the hole.
+			if (straightDown && player.onGround() && !bot.controls.center(player, here, 0.15)) return Result.RUNNING;
 			for (BlockPos block : toClear(here, next)) {
 				if (bot.terrain.lava(block)) {
 					path = null;
@@ -122,6 +125,7 @@ public final class WalkTask extends Task {
 			}
 		}
 
+		if (straightDown) return Result.RUNNING;
 		if (up > 0 && player.isInWater() && stuck % 30 < 14 && !bot.controls.center(player, here, 0.18)) {
 			// Swimming up only works right below the opening. A current may have pushed the player away from it.
 			bot.controls.jump = true;

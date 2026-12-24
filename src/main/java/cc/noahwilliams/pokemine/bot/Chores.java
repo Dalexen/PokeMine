@@ -150,7 +150,7 @@ public final class Chores {
 			if (task == null) nextTorch = bot.ticks() + 200;
 			return task;
 		}
-		if (!bot.terrain.state(feet).isAir() || !bot.terrain.floor(feet.below())) return null;
+		if (!bot.terrain.state(feet).isAir() || !bot.terrain.supports(feet.below())) return null;
 		nextTorch = bot.ticks() + 20;
 		return new PlaceTask(bot, "torch", List.of(feet), placed -> lastTorch = placed);
 	}

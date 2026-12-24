@@ -32,13 +32,14 @@ public final class Supplies {
 	 *
 	 * @param sticks how many sticks are needed
 	 * @param table whether a crafting table is needed
+	 * @param extra how many planks are needed on top of that
 	 * @return the steps, which may be none, or null when there is not enough wood
 	 */
-	private List<Task> wood(int sticks, boolean table) {
+	private List<Task> wood(int sticks, boolean table, int extra) {
 		List<Task> steps = new ArrayList<>();
 		int stickCrafts = (Math.max(0, sticks - inv.count("stick")) + 3) / 4;
 		boolean makeTable = table && inv.count("crafting_table") == 0 && StationTask.tableInReach(bot) == null;
-		int planks = stickCrafts * 2 + (makeTable ? TABLE : 0) - inv.count(Inv::isPlanks);
+		int planks = stickCrafts * 2 + (makeTable ? TABLE : 0) + extra - inv.count(Inv::isPlanks);
 		for (int slot = 0; slot < Inv.SIZE && planks > 0; slot++) {
 			String id = Compat.id(inv.get(slot));
 			if (!Inv.isLog(id)) continue;
@@ -51,6 +52,10 @@ public final class Supplies {
 		if (stickCrafts > 0) steps.add(new CraftTask(bot, Recipe.sticks(), stickCrafts));
 		if (makeTable) steps.add(new CraftTask(bot, Recipe.craftingTable(), 1));
 		return steps;
+	}
+
+	private List<Task> wood(int sticks, boolean table) {
+		return wood(sticks, table, 0);
 	}
 
 	private Task sequence(String status, List<Task> steps, Task... last) {
@@ -80,7 +85,8 @@ public final class Supplies {
 			return sequence("tools", steps, new CraftTask(bot, Recipe.pickaxe("iron", "iron_ingot"::equals), 1));
 		}
 		if (diamond) return sequence("tools", wood(2, true), new CraftTask(bot, Recipe.pickaxe("diamond", "diamond"::equals), 1));
-		return null;
+		// Good enough to get the first cobblestone.
+		return iron ? null : sequence("tools", wood(2, true, 3), new CraftTask(bot, Recipe.pickaxe("wooden", Inv::isPlanks), 1));
 	}
 
 	private boolean canSmeltIron(int needed) {

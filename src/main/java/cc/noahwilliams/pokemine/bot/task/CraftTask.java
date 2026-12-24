@@ -13,20 +13,24 @@ import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Crafts something by clicking the items into the grid, the way a player does. It looks at the grid before every
- * click instead of following a script, so a slow server cannot get it out of step.
+ * Crafts something by clicking the items into the grid, the way a player does.
+ *
+ * <p>Every change of the grid makes the server send back what the grid and the inventory looked like at that moment.
+ * With a slow connection that is out of date when it arrives. So all clicks that belong together are made in one tick,
+ * and nothing is decided until the answer to the last one is here.
  */
 public final class CraftTask extends Task {
-	private static final int CLICKS_PER_TICK = 2;
+	private static final int MAX_CLICKS = 300, TRIES = 3;
+
+	private enum Step { FILL, RESULT, TAKEN, CLEAN }
 
 	private final Recipe recipe;
 	private final int times;
-	/** The steps follow each other. Once the result is taken there is no way back to filling the grid. */
-	private enum Step { FILL, TAKE, WAIT, CLEAN }
-
 	private Step step = Step.FILL;
 	private boolean taken, failed;
-	private int wait, empty, before;
+	/** Ticks since the last click, how many the server took to answer, and how often the grid was filled. */
+	private int since, answer, tries;
+	private int before;
 
 	/** @param times how often to craft it, at most 64 */
 	public CraftTask(Bot bot, Recipe recipe, int times) {
@@ -48,37 +52,46 @@ public final class CraftTask extends Task {
 			}
 			return push(new StationTask(bot, "crafting_table", null));
 		}
+		since++;
 		switch (step) {
 			case FILL -> {
-				for (int i = 0; i < CLICKS_PER_TICK; i++) if (!fill(menu)) break;
+				tries++;
+				step = Step.RESULT;
+				for (int i = 0; i < MAX_CLICKS; i++) if (!fill(menu)) break;
+				since = 0;
 			}
-			case TAKE -> {
-				if (Compat.id(menu.slots.get(0).getItem()).equals(recipe.result())) {
+			case RESULT -> {
+				if (Compat.id(menu.slots.get(0).getItem()).equals(recipe.result()) && isFull(menu)) {
+					answer = since;
+					bot.answered(answer);
 					taken = true;
 					before = bot.inv.count(recipe.result());
-					wait = 0;
-					step = Step.WAIT;
 					click(menu, 0, 0, Click.QUICK_MOVE);
-				} else if (++empty > 40 + bot.lag()) {
+					since = 0;
+					step = Step.TAKEN;
+				} else if (since > 30 + 2 * bot.lag()) {
 					bot.debug("No {} came out of the crafting grid", recipe.result());
-					failed = true;
-					step = Step.CLEAN;
-				} else {
-					// The grid is checked again in between, because a slow server may still correct it.
-					step = Step.FILL;
+					failed = tries >= TRIES;
+					step = failed ? Step.CLEAN : Step.FILL;
 				}
 			}
-			case WAIT -> {
+			case TAKEN -> {
 				// The server works out how many it really is. Until it answers, the grid may still look full.
 				boolean all = bot.inv.count(recipe.result()) >= before + times * recipe.count() && isEmpty(menu);
-				if (++wait < 6 + bot.lag() || !all && wait < 60 + bot.lag()) return Result.RUNNING;
+				if (since < answer + 4 || !all && since < 60 + 2 * answer) return Result.RUNNING;
 				failed = bot.inv.count(recipe.result()) <= before;
-				wait = 0;
 				step = Step.CLEAN;
 			}
 			case CLEAN -> {
 				// Put back whatever is left, so nothing falls on the ground when the grid closes.
-				if (!clean(menu) && ++wait < 100) return Result.RUNNING;
+				if (!isEmpty(menu) || !menu.getCarried().isEmpty()) {
+					if (since < bot.lag() + 4) return Result.RUNNING;
+					since = 0;
+					if (tries++ < TRIES * 2) {
+						for (int i = 0; i < MAX_CLICKS; i++) if (clean(menu)) break;
+						return Result.RUNNING;
+					}
+				}
 				if (menu != player.inventoryMenu) player.closeContainer();
 				bot.chores.crafted(recipe.result(), !failed);
 				return failed ? Result.FAIL : Result.SUCCESS;
@@ -87,12 +100,22 @@ public final class CraftTask extends Task {
 		return Result.RUNNING;
 	}
 
+	/** Whether every slot of the grid holds enough of the right thing. */
+	private boolean isFull(AbstractContainerMenu menu) {
+		for (int i = 0; i < recipe.cells().size(); i++) {
+			Predicate<String> wanted = recipe.cells().get(i);
+			ItemStack there = menu.slots.get(i + 1).getItem();
+			if (wanted == null ? !there.isEmpty() : there.getCount() < times || !wanted.test(Compat.id(there))) return false;
+		}
+		return true;
+	}
+
 	private boolean isEmpty(AbstractContainerMenu menu) {
 		for (int i = 0; i < recipe.cells().size(); i++) if (!menu.slots.get(i + 1).getItem().isEmpty()) return false;
 		return true;
 	}
 
-	/** Does the next click toward a full grid. Returns whether there is more to do in this tick. */
+	/** Does the next click toward a full grid. Returns whether there is more to do. */
 	private boolean fill(AbstractContainerMenu menu) {
 		ItemStack carried = menu.getCarried();
 		int missing = -1;
@@ -113,18 +136,11 @@ public final class CraftTask extends Task {
 			putBack(menu);
 			return true;
 		}
-		if (missing < 0) {
-			step = Step.TAKE;
-			return false;
-		}
+		if (missing < 0) return false;
 		ItemStack there = menu.slots.get(missing + 1).getItem();
 		Predicate<String> wanted = recipe.cells().get(missing);
 		int source = bot.inv.find(there.isEmpty() ? wanted : Compat.id(there)::equals);
-		if (source < 0) {
-			failed = true;
-			step = Step.CLEAN;
-			return false;
-		}
+		if (source < 0) return false;
 		click(menu, Inv.menuSlot(menu, player(), source), 0, Click.PICKUP);
 		return true;
 	}

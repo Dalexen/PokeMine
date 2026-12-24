@@ -97,6 +97,7 @@ public final class PathFinder {
 			}
 			if (node.cost > maxCost) continue;
 			for (Direction d : SIDES) expand(node, d);
+			climbDown(node);
 		}
 		return closest == first ? null : new Path(trace(closest), false);
 	}
@@ -156,6 +157,20 @@ public final class PathFinder {
 			double cost = clear(n.x, y + 2, n.z) + clear(x, y + 1, z) + clear(x, y + 2, z);
 			if (cost < NEVER) offer(n, x, y + 1, z, WALK + 4 + cost + danger(x, y + 1, z), n.bridged);
 		}
+	}
+
+	/** Straight down, but only out of a tree or off a pillar. Anywhere else, stairs are better because they also lead up. */
+	private void climbDown(Node n) {
+		if (!floor(n.x, n.y - 2, n.z) || !terrain.tree(at.set(n.x, n.y - 1, n.z)) && !pillar(n)) return;
+		double below = clear(n.x, n.y - 1, n.z);
+		if (below < NEVER) offer(n, n.x, n.y - 1, n.z, 8 + below + danger(n.x, n.y - 1, n.z), n.bridged);
+	}
+
+	private boolean pillar(Node n) {
+		for (Direction d : SIDES) {
+			for (int down = 1; down <= 4; down++) if (floor(n.x + d.getStepX(), n.y - down, n.z + d.getStepZ())) return false;
+		}
+		return true;
 	}
 
 	private boolean floor(int x, int y, int z) {
