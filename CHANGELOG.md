@@ -10,4 +10,4 @@ The first release.
 - Fights mobs, eats, places torches and keeps away from lava and deep water
 - Time limit with automatic log-off, for worlds and servers
 - PokeMine button on the pause screen, status display and summary
-- Notice on first start, and a question on every new server
+- Notice when the game starts, and a question on servers. Both have a box to tick so they do not come back

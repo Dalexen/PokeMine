@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +26,8 @@ public final class PokeMine implements ClientModInitializer {
 	private static Config config;
 	private static Bot bot;
 	private static boolean noticeShown;
+	/** The connection to the server where the player has allowed PokeMine for this visit only. */
+	private static Connection allowedOn;
 	private KeyMapping toggleKey, menuKey;
 
 	public static Config config() {
@@ -71,6 +74,19 @@ public final class PokeMine implements ClientModInitializer {
 		else requestStart();
 	}
 
+	/** The player has confirmed that a server allows PokeMine, for good or until they leave it. */
+	public static void allow(String server, boolean remember) {
+		allowedOn = connection();
+		if (!remember) return;
+		config.allowedServers.add(server);
+		config.save();
+	}
+
+	private static Connection connection() {
+		var listener = Minecraft.getInstance().getConnection();
+		return listener == null ? null : listener.getConnection();
+	}
+
 	/**
 	 * Starts mining, but only after the player has accepted the notice and, on a server, has confirmed that its
 	 * rules allow it.
@@ -79,7 +95,7 @@ public final class PokeMine implements ClientModInitializer {
 		String server = Compat.server();
 		if (!config.noticeAccepted) {
 			Compat.setScreen(new NoticeScreen(Compat.screen(), PokeMine::requestStart));
-		} else if (server != null && !config.allowedServers.contains(server)) {
+		} else if (server != null && !config.allowedServers.contains(server) && (allowedOn == null || allowedOn != connection())) {
 			Compat.setScreen(new ServerScreen(Compat.screen(), server));
 		} else {
 			Component problem = bot.whyNot();

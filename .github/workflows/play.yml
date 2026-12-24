@@ -34,6 +34,12 @@ jobs:
             21
             25
           distribution: microsoft
+      - uses: actions/cache@v5
+        with:
+          # Maven Central turns requests down when every job downloads everything again.
+          path: ~/.gradle/caches/modules-2
+          key: libraries-${{ matrix.minecraft }}-${{ hashFiles('versions.properties', 'build.gradle', 'gradle.properties') }}
+          restore-keys: libraries-${{ matrix.minecraft }}-
       - name: Install a screen
         run: sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers
       - name: Build

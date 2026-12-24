@@ -2,9 +2,12 @@ package cc.noahwilliams.pokemine.compat;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -106,6 +109,25 @@ public final class Compat {
 		Button button = Button.builder(text, b -> press.run()).bounds(x, y, width, height).build();
 		if (tooltip != null) button.setTooltip(Tooltip.create(tooltip));
 		return button;
+	}
+
+	/** A checkbox with its text on the right, centered on x. */
+	public static Checkbox checkbox(Component text, int x, int y, boolean ticked, Component tooltip, Consumer<Boolean> changed) {
+		Font font = Minecraft.getInstance().font;
+		int left = x - (24 + font.width(text)) / 2;
+		//#if MC >= 1.20.3
+		Checkbox box = Checkbox.builder(text, font).pos(left, y).selected(ticked).onValueChange((b, now) -> changed.accept(now)).build();
+		//#else
+		//$$ Checkbox box = new Checkbox(left, y, 24 + font.width(text), 20, text, ticked) {
+			//$$ @Override
+			//$$ public void onPress() {
+				//$$ super.onPress();
+				//$$ changed.accept(selected());
+			//$$ }
+		//$$ };
+		//#endif
+		if (tooltip != null) box.setTooltip(Tooltip.create(tooltip));
+		return box;
 	}
 
 	// Keys

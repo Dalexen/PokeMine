@@ -92,8 +92,12 @@ public final class EndToEnd implements ClientModInitializer {
 		check("notice", "the notice opens on the title screen", until(20, () -> Compat.screen() instanceof NoticeScreen));
 		screenshot("notice");
 		check("notice", "nothing starts before it is accepted", !get(() -> PokeMine.config().noticeAccepted));
+		check("notice", "Continue only works once \"I understand\" is ticked", !active("pokemine.notice.accept"));
+		press("pokemine.notice.understand");
+		check("notice", "ticking it turns Continue on", active("pokemine.notice.accept"));
+		screenshot("notice-ticked");
 		press("pokemine.notice.accept");
-		check("notice", "accepting is remembered", get(() -> PokeMine.config().noticeAccepted && Config.load().noticeAccepted));
+		check("notice", "it is not shown again after that", get(() -> PokeMine.config().noticeAccepted && Config.load().noticeAccepted));
 		boolean world = false;
 		for (var scenario : scenarios.entrySet()) {
 			if (!wanted.contains(scenario.getKey())) continue;
@@ -127,17 +131,22 @@ public final class EndToEnd implements ClientModInitializer {
 
 	// Helpers
 
+	private static boolean active(String key) {
+		String text = net.minecraft.network.chat.Component.translatable(key).getString();
+		return get(() -> Compat.screen().children().stream().anyMatch(child -> child instanceof AbstractWidget widget && widget.active && widget.getMessage().getString().equals(text)));
+	}
+
 	private static void press(String key) {
 		run(() -> {
 			String text = net.minecraft.network.chat.Component.translatable(key).getString();
 			for (var child : Compat.screen().children()) {
 				if (child instanceof AbstractWidget widget && widget.getMessage().getString().equals(text)) {
 					//#if MC >= 26.4
-					((Button) widget).onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0, false));
+					((net.minecraft.client.gui.components.AbstractButton) widget).onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0, false));
 					//#elseif MC >= 1.21.9
-					//$$ ((Button) widget).onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0));
+					//$$ ((net.minecraft.client.gui.components.AbstractButton) widget).onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0));
 					//#else
-					//$$ ((Button) widget).onPress();
+					//$$ ((net.minecraft.client.gui.components.AbstractButton) widget).onPress();
 					//#endif
 					return;
 				}
@@ -792,28 +801,65 @@ public final class EndToEnd implements ClientModInitializer {
 		check("host", "the other player joins", joined);
 		sleep(3000);
 		command("tp @a[gamemode=survival] " + base.getX() + ".5 " + Y + " " + (base.getZ() - 16) + ".5 0 0", "give @a[gamemode=survival] bread 8", "give @a[gamemode=survival] iron_pickaxe");
-		check("host", "the other player logs off when the time is up", until(300, () -> MC.getConnection().getOnlinePlayers().size() == 1));
+		for (int visit = 1; visit <= 3; visit++) {
+			check("host", "the other player leaves after visit " + visit, until(300, () -> MC.getConnection().getOnlinePlayers().size() == 1));
+			if (visit < 3) check("host", "the other player comes back", until(200, () -> MC.getConnection().getOnlinePlayers().size() == 2));
+		}
 	}
 
 	/** Plays on the world of {@link #host}, as on any server. */
-	private void join() {
-		Config config = fresh();
-		run(() -> config.allowedServers.clear());
+	/** Joins the world of the "host" game. */
+	private void visit() {
 		for (int i = 0; i < 20 && get(() -> MC.player == null); i++) {
 			run(Game::joinLan);
 			until(20, () -> MC.player != null);
 		}
 		until(120, () -> PokeMine.bot().inv.count("iron_pickaxe") > 0 && MC.player.onGround());
 		sleep(3000);
+	}
+
+	private static boolean asks() {
+		return get(() -> Compat.screen() instanceof cc.noahwilliams.pokemine.gui.ServerScreen && PokeMine.bot().state() == Bot.State.OFF);
+	}
+
+	private static boolean works() {
+		return get(() -> !(Compat.screen() instanceof cc.noahwilliams.pokemine.gui.ServerScreen) && PokeMine.bot().state() == Bot.State.WORKING);
+	}
+
+	private void leave() {
+		run(() -> {
+			PokeMine.bot().stop();
+			Compat.leaveWorld(net.minecraft.network.chat.Component.literal("e2e"), new TitleScreen());
+		});
+		until(20, () -> MC.level == null && MC.getConnection() == null);
+		sleep(5000);
+	}
+
+	private void join() {
+		Config config = fresh();
+		run(() -> config.allowedServers.clear());
+		visit();
+		run(PokeMine::requestStart);
+		check("join", "asks whether the server allows it", asks());
+		press("pokemine.server.yes");
+		check("join", "starts after a yes, and does not remember it without the tick", works() && get(() -> Config.load().allowedServers.isEmpty()));
+		run(() -> {
+			PokeMine.bot().stop();
+			PokeMine.requestStart();
+		});
+		check("join", "does not ask twice in one visit", works());
+		leave();
+		visit();
 		run(() -> {
 			config.timeLimit = 1;
 			config.logOffAfterTime = true;
 			PokeMine.requestStart();
 		});
-		check("join", "asks whether the server allows it", get(() -> Compat.screen() instanceof cc.noahwilliams.pokemine.gui.ServerScreen && PokeMine.bot().state() == Bot.State.OFF));
+		check("join", "asks again on the next visit", asks());
+		press("pokemine.server.remember");
 		screenshot("server");
 		press("pokemine.server.yes");
-		check("join", "starts after that, and remembers the server", get(() -> PokeMine.bot().state() == Bot.State.WORKING && Config.load().allowedServers.size() == 1));
+		check("join", "remembers the server with the tick", works() && get(() -> Config.load().allowedServers.size() == 1));
 		long start = System.nanoTime();
 		check("join", "stops when the time is up", until(90, () -> PokeMine.bot().state() == Bot.State.OFF));
 		long seconds = (System.nanoTime() - start) / 1_000_000_000L;
@@ -822,6 +868,10 @@ public final class EndToEnd implements ClientModInitializer {
 		check("join", "has mined on the server", get(() -> PokeMine.bot().session().blocksMined() > 25));
 		PokeMine.LOGGER.info("E2E INFO join: {} blocks", get(() -> PokeMine.bot().session().blocksMined()));
 		screenshot("summary-server");
+		visit();
+		run(PokeMine::requestStart);
+		check("join", "does not ask on a server it remembers", works());
+		leave();
 	}
 
 	/** Pictures for the readme and the website. */

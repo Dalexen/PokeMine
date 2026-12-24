@@ -9,12 +9,15 @@
 	"pokemine.notice.rules": "Most servers count it as cheating and ban for it. If a server's rules do not mention it, that means no. Ask the staff first.",
 	"pokemine.notice.risk": "You use PokeMine at your own risk. You are responsible for bans, lost items, deaths and damage to worlds.",
 	"pokemine.notice.off": "PokeMine never starts by itself. You can reach it with a button on the pause screen.",
-	"pokemine.notice.accept": "I understand and agree",
+	"pokemine.notice.understand": "I understand. Don't show this again.",
+	"pokemine.notice.accept": "Continue",
 	"pokemine.notice.later": "Not now",
-	"pokemine.notice.later.tip": "PokeMine stays off until you agree.",
+	"pokemine.notice.later.tip": "PokeMine stays off, and this shows again next time.",
 
 	"pokemine.server.title": "Is PokeMine allowed on this server?",
 	"pokemine.server.text": "Only go on if this server's rules or its staff explicitly allow automatic mining. If you are not sure, the answer is no. You can be banned, and that is at your own risk.",
+	"pokemine.server.remember": "Don't ask again on this server",
+	"pokemine.server.remember.tip": "Remembers your yes for this server. Without this, PokeMine asks again after you leave and come back.",
 	"pokemine.server.yes": "Yes, it is allowed here",
 	"pokemine.server.no": "No, or I am not sure",
 

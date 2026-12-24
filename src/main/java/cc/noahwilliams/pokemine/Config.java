@@ -23,9 +23,9 @@ public final class Config {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("pokemine.json");
 
-	/** Set once the player has accepted the notice about where PokeMine may be used. */
+	/** Set once the player has ticked that they understand the notice about where PokeMine may be used. */
 	public boolean noticeAccepted;
-	/** Servers the player has confirmed to allow automatic mining. */
+	/** Servers that allow automatic mining and where the player does not want to be asked again. */
 	public Set<String> allowedServers = new LinkedHashSet<>();
 
 	public Mode mode = Mode.ORES;

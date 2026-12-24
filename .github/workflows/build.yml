@@ -36,6 +36,12 @@ jobs:
         with:
           java-version: "25"
           distribution: microsoft
+      - uses: actions/cache@v5
+        with:
+          # Maven Central turns requests down when every job downloads everything again.
+          path: ~/.gradle/caches/modules-2
+          key: libraries-${{ matrix.minecraft }}-${{ hashFiles('versions.properties', 'build.gradle', 'gradle.properties') }}
+          restore-keys: libraries-${{ matrix.minecraft }}-
       - run: |
           # Maven Central turns some requests down when many jobs start at once.
           for wait in 30 90 180 300 0; do

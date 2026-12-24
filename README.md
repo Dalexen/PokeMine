@@ -9,7 +9,7 @@ A client-side Fabric mod for Minecraft 1.20 to 26.4.1 that mines for you with th
 > [!WARNING]
 > Only use PokeMine offline in your own worlds, or on servers that explicitly say automatic mining is allowed. Most servers count it as cheating and ban for it. You use it at your own risk.
 >
-> The mod shows this when you first start it, and asks again on every new server.
+> The mod shows this when the game starts until you tick **I understand**. On a server it asks whether mining is allowed there, until you tick **Don't ask again on this server**. It never asks in your own worlds.
 
 | | |
 | --- | --- |
