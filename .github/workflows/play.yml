@@ -63,6 +63,8 @@ jobs:
           if [ "$SCENARIO" = server ]; then
             # Two games: one opens its world, the other one mines there.
             play 101 host host > host.log & host=$!
+            # Both unpack the same native libraries, which must not happen at the same time.
+            for i in $(seq 180); do grep -q "E2E PASS" host.log && break; sleep 1; done
             play 102 join join | tee play.log | grep --line-buffered -E "E2E|error:|FAILED"
             wait $host || { grep -E "E2E|error:|FAILED" host.log; exit 1; }
           else
