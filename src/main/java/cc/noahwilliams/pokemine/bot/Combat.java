@@ -27,9 +27,9 @@ public final class Combat {
 
 	/** Ticks without a hit before it stops trying. Each tick of just standing there counts three times. */
 	private static final int PATIENCE = 120;
-	/** After giving up on something it only fights what is within reach for a while, because turning to each new mob would keep it from getting away. */
+	/** After giving up on something it leaves everything alone for a while that it cannot walk to, because turning to each new mob would keep it from getting away. */
 	private static final int FLIGHT = 200;
-	/** For as long again it gives up sooner. */
+	/** For as long again it gives up sooner on those. */
 	private static final int WARY_PATIENCE = 15;
 
 	private final Bot bot;
@@ -81,7 +81,7 @@ public final class Combat {
 		double distance = Math.sqrt(entity.distanceToSqr(player));
 		if (NEUTRAL.contains(id) && !angry && !(id.contains("spider") && distance < 4)) return false;
 		boolean lit = entity instanceof Creeper creeper && creeper.getSwellDir() > 0;
-		if (!lit && (clock < fleeUntil || avoidedUntil.getOrDefault(entity.getId(), 0) > clock) && gap(player, entity) > REACH) return false;
+		if (!lit && gap(player, entity) > REACH && (avoidedUntil.getOrDefault(entity.getId(), 0) > clock || clock < fleeUntil && !walkable(player, entity))) return false;
 		if (distance > (SHOOTERS.contains(id) ? 12 : lit ? FUSE_RANGE : 6)) return false;
 		return player.hasLineOfSight(entity);
 	}
@@ -130,7 +130,7 @@ public final class Combat {
 			if (distance <= REACH && player.getAttackStrengthScale(0.5f) > 0.6f) hit(player);
 			return true;
 		}
-		if (distance > REACH && ++stalled > (clock < fleeUntil + FLIGHT ? WARY_PATIENCE : PATIENCE)) {
+		if (distance > REACH && ++stalled > (clock < fleeUntil + FLIGHT && !walkable(player, target) ? WARY_PATIENCE : PATIENCE)) {
 			avoid(player);
 			return false;
 		}
@@ -166,7 +166,7 @@ public final class Combat {
 	/** Leaves everything alone that cannot be reached, and has the way planned again around it. */
 	private void avoid(LocalPlayer player) {
 		for (LivingEntity entity : player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(12, 5, 12), e -> isThreat(player, e))) {
-			if (gap(player, entity) <= REACH) continue;
+			if (gap(player, entity) <= REACH || entity != target && walkable(player, entity)) continue;
 			bot.debug("Keeping away from {} at {}, {} away", Compat.id(entity), entity.position(), gap(player, entity));
 			avoidedUntil.put(entity.getId(), clock + 200);
 			lairs.put(entity.blockPosition().immutable(), clock + 1200);
@@ -182,6 +182,24 @@ public final class Combat {
 		Minecraft.getInstance().gameMode.attack(player, target);
 		Compat.swing(player, true);
 		engaged = stalled = 0;
+	}
+
+	/** Whether there is a straight way to a mob, with steps of at most one block. */
+	private boolean walkable(LocalPlayer player, LivingEntity mob) {
+		double dx = mob.getX() - player.getX(), dz = mob.getZ() - player.getZ(), length = Math.sqrt(dx * dx + dz * dz);
+		int y = bot.feet().getY();
+		for (double d = 0.5; d < length; d += 0.5) {
+			BlockPos pos = BlockPos.containing(player.getX() + dx / length * d, y, player.getZ() + dz / length * d);
+			if (standable(pos)) continue;
+			if (standable(pos.below())) y--;
+			else if (standable(pos.above())) y++;
+			else return false;
+		}
+		return Math.abs(mob.getY() - y) < 1.6;
+	}
+
+	private boolean standable(BlockPos feet) {
+		return bot.terrain.openOrWater(feet) && bot.terrain.openOrWater(feet.above()) && bot.terrain.floor(feet.below());
 	}
 
 	/** Distance from the player's eyes to the nearest point of a mob. */
