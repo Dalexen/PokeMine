@@ -853,10 +853,14 @@ public final class EndToEnd implements ClientModInitializer {
 		log("nether");
 		check("nether", "digs down from Y " + start + " to Y 14 or as far as it can (Y " + end + ")", get(() -> PokeMine.bot().state() == Bot.State.WORKING && !PokeMine.bot().status().getString().contains("Y 14")));
 		int before = get(() -> PokeMine.bot().session().blocksMined());
-		BlockPos from = get(() -> PokeMine.bot().feet());
-		// Across a big cave it builds a bridge, and there is next to nothing to mine.
-		check("nether", "keeps mining there", until(60, () -> PokeMine.bot().session().blocksMined() > before + 80 || PokeMine.bot().feet().distManhattan(from) > 40)
+		// Across a big cave it builds a bridge, and there is next to nothing to mine. It may also turn around there.
+		Set<BlockPos> visited = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		Game.eachTick = () -> {
+			if (MC.player != null) visited.add(PokeMine.bot().feet().immutable());
+		};
+		check("nether", "keeps mining there", until(60, () -> PokeMine.bot().session().blocksMined() > before + 80 || visited.size() > 40)
 			&& alive() && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
+		Game.eachTick = () -> {};
 		screenshot("nether");
 		log("nether");
 		run(() -> PokeMine.bot().stop());
