@@ -6,6 +6,7 @@ import cc.noahwilliams.pokemine.bot.task.BreatheTask;
 import cc.noahwilliams.pokemine.bot.task.DigTask;
 import cc.noahwilliams.pokemine.bot.task.EatTask;
 import cc.noahwilliams.pokemine.bot.task.SmeltTask;
+import cc.noahwilliams.pokemine.bot.task.StationTask;
 import cc.noahwilliams.pokemine.bot.task.SurfaceTask;
 import cc.noahwilliams.pokemine.bot.task.TunnelTask;
 import cc.noahwilliams.pokemine.compat.Compat;
@@ -35,6 +36,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 /** Runs the tasks, one tick at a time, and looks after everything that is more urgent than mining. */
@@ -55,7 +57,7 @@ public final class Bot {
 	public final Look look = new Look();
 	public final Supplies supplies = new Supplies(this);
 	public Chores chores = new Chores(this);
-	private final Combat combat = new Combat(this);
+	public final Combat combat = new Combat(this);
 	private final Minecraft mc = Minecraft.getInstance();
 
 	private State state = State.OFF;
@@ -236,7 +238,7 @@ public final class Bot {
 	}
 
 	/** The block that holds the player when there is a deep drop or lava below the middle of the player, or null. */
-	private BlockPos ledge(LocalPlayer player) {
+	public BlockPos ledge(LocalPlayer player) {
 		if (!player.onGround()) return null;
 		BlockPos feet = feet();
 		for (int down = 1; down <= 4; down++) {
@@ -283,7 +285,7 @@ public final class Bot {
 		}
 	}
 
-	private void say(Component message) {
+	public void say(Component message) {
 		if (mc.player != null) Compat.chat(mc.player, Component.translatable("pokemine.chat.prefix", message));
 	}
 
@@ -337,6 +339,8 @@ public final class Bot {
 		if (state != State.WORKING) return;
 		// Fighting or eating may come up in the middle of a bridge.
 		if (!controls.sneak && ledge(player) != null) controls.sneak = true;
+		// Magma does not burn those who sneak, but tables and furnaces do not open for them.
+		if (terrain.hot(feet().below()) && !isDoing(StationTask.class)) controls.sneak = true;
 		controls.apply();
 	}
 
@@ -497,7 +501,7 @@ public final class Bot {
 		}
 	}
 
-	boolean isDoing(Class<? extends Task> kind) {
+	public boolean isDoing(Class<? extends Task> kind) {
 		return stack.stream().anyMatch(kind::isInstance);
 	}
 
@@ -686,29 +690,30 @@ public final class Bot {
 	private Integer levelToDigOn() {
 		Config config = PokeMine.config();
 		int feet = feet().getY(), lowest = Compat.minY(mc.level) + 6;
-		boolean overworld = mc.level.dimension() == Level.OVERWORLD;
+		boolean overworld = mc.level.dimension() == Level.OVERWORLD, outside = outside();
 		if (overworld && building != null && building.id().contains("deepslate") && feet > -8) return -20;
 		Integer level = null;
 		if (config.level == Config.Level.CUSTOM) level = config.customY;
 		if (config.level == Config.Level.BEST) {
-			if (mc.level.dimension() == Level.NETHER) level = config.ores.contains("ancient_debris") ? 14 : null;
-			else if (overworld && building == null) level = bestLevel(config);
+			if (mc.level.dimension() == Level.NETHER) level = config.ores.contains("ancient_debris") && canMine("ancient_debris") ? 14 : null;
+			else if (overworld && building == null) level = Ore.bestLevel(config.ores, Compat.minY(mc.level));
+			else if (overworld && building.sources().contains("tuff") && feet > -8) level = -20;
+			// Some ores are most common in high mountains. Below lower ground, the best place is not far under the surface.
+			if (overworld && level != null) level = Math.min(level, mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, feet().getX(), feet().getZ()) - 14);
 		}
-		if (level == null && overworld && mc.level.getBrightness(LightLayer.SKY, feet()) > 7) {
-			// On the surface a tunnel would only lead through the open.
-			level = feet - 14;
-		}
+		// On the surface a tunnel would only lead through the open.
+		if (level == null && outside) level = feet - 14;
 		if (level == null) return null;
 		level = Math.max(lowest, level);
-		return level == feet ? null : level;
+		return level == feet || level > feet && outside && config.level != Config.Level.CUSTOM ? null : level;
 	}
 
-	private static Integer bestLevel(Config config) {
-		for (Ore ore : Ore.ALL) {
-			// Emeralds are only found inside mountains, so they do not decide unless they are all that is wanted.
-			if (!config.ores.contains(ore.id()) || ore.bestY() == null || ore.id().equals("emerald") && config.ores.size() > 1) continue;
-			return ore.bestY();
-		}
-		return null;
+	/** Whether the sky is not far away. */
+	public boolean outside() {
+		return mc.level.dimension() == Level.OVERWORLD && mc.level.getBrightness(LightLayer.SKY, feet()) > 7;
+	}
+
+	private boolean canMine(String block) {
+		return tools.best(Compat.block(block).defaultBlockState(), BuildBlock.Silk.NEUTRAL) >= 0;
 	}
 }

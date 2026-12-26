@@ -67,7 +67,8 @@ public final class LootTask extends Task {
 			item = null;
 			return Result.RUNNING;
 		}
-		return push(new WalkTask(bot, Goal.touching(at), 2000, 500, 2));
+		WalkTask walk = new WalkTask(bot, Goal.touching(at), 2000, 500, 2);
+		return push(bot.isDoing(DetourTask.class) ? walk.careful() : walk);
 	}
 
 	@Override

@@ -8,6 +8,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -19,6 +20,13 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class PathFinder {
 	private static final double WALK = 4.6;
+	/** The extra cost of cutting off a way that is already there. */
+	private static final double CUT = 40;
+	/** The extra cost of a dark cave when digging would be safer, and of coming into view of mobs that cannot be fought. */
+	private static final double DARK = 100, LAIR = 150;
+	/** The extra cost of a place where it got stuck before. */
+	private static final double TROUBLE = 400;
+	private static final int LAIR_SIZE = 10;
 	private static final double NEVER = Double.POSITIVE_INFINITY;
 	private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
 
@@ -53,6 +61,9 @@ public final class PathFinder {
 	private final PriorityQueue<Node> queue = new PriorityQueue<>((a, b) -> Double.compare(a.total, b.total));
 	private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 	private final int filler;
+	private Set<BlockPos> lairs = Set.of(), trouble = Set.of();
+	private boolean shy;
+	private BlockPos start;
 	private Goal goal;
 	/** Whether the player's head is in water already. Otherwise it never goes there. */
 	private boolean diving;
@@ -68,6 +79,24 @@ public final class PathFinder {
 	}
 
 	/**
+	 * Makes it take detours.
+	 *
+	 * @param lairs places to stay away from
+	 * @param shy whether to stay out of water and dark caves as well, because mobs live there
+	 */
+	public PathFinder avoiding(Set<BlockPos> lairs, boolean shy) {
+		this.lairs = lairs;
+		this.shy = shy;
+		return this;
+	}
+
+	/** @param trouble places that it could not get to on an earlier try */
+	public PathFinder without(Set<BlockPos> trouble) {
+		this.trouble = trouble;
+		return this;
+	}
+
+	/**
 	 * Looks for the cheapest way to the goal.
 	 *
 	 * @param maxNodes how many places to try before settling for the closest one
@@ -76,6 +105,7 @@ public final class PathFinder {
 	 */
 	public Path find(BlockPos start, Goal goal, int maxNodes, double maxCost) {
 		this.goal = goal;
+		this.start = start;
 		diving = terrain.water(start.above());
 		wet = diving || terrain.water(start);
 		Node first = node(start.getX(), start.getY(), start.getZ());
@@ -115,6 +145,7 @@ public final class PathFinder {
 			if (!diving) return;
 			cost += 40;
 		}
+		if (!trouble.isEmpty() && trouble.contains(at.set(x, y, z))) cost += TROUBLE;
 		Node node = node(x, y, z);
 		double total = from.cost + cost;
 		if (node.done || total >= node.cost - 1e-6) return;
@@ -135,19 +166,19 @@ public final class PathFinder {
 		// Straight ahead, or down if there is nothing to stand on.
 		if (head + feet < NEVER) {
 			if (floor(x, y - 1, z)) {
-				offer(n, x, y, z, WALK + head + feet + danger(x, y, z), n.bridged);
+				offer(n, x, y, z, WALK + head + feet + danger(x, y, z) + (head + feet > 0 && undermines(n, x, y, y + 1, z) ? CUT : 0), n.bridged);
 				// Down a step by digging away the floor in front.
 				double below = clear(x, y - 1, z);
-				if (below < NEVER && floor(x, y - 2, z)) offer(n, x, y - 1, z, WALK + 2 + head + feet + below + danger(x, y - 1, z), n.bridged);
+				if (below < NEVER && floor(x, y - 2, z)) offer(n, x, y - 1, z, WALK + 2 + head + feet + below + danger(x, y - 1, z) + (undermines(n, x, y - 1, y + 1, z) ? CUT : 0), n.bridged);
 			} else {
 				for (int drop = 1; drop <= 3; drop++) {
 					if (!terrain.openOrWater(at.set(x, y - drop, z))) break;
 					if (floor(x, y - drop - 1, z)) {
-						offer(n, x, y - drop, z, WALK + drop * 3 + head + feet + danger(x, y - drop, z), n.bridged);
+						offer(n, x, y - drop, z, WALK + head + feet + drop * (3 + danger(x, y - drop, z)), n.bridged);
 						break;
 					}
 				}
-				if (n.bridged < filler && terrain.state(at.set(x, y - 1, z)).canBeReplaced()) {
+				if (n.bridged < filler && terrain.state(at.set(x, y - 1, z)).canBeReplaced() && !terrain.low(at.set(n.x, y - 1, n.z))) {
 					offer(n, x, y, z, WALK + 14 + head + feet + danger(x, y, z), n.bridged + 1);
 				}
 			}
@@ -157,6 +188,21 @@ public final class PathFinder {
 			double cost = clear(n.x, y + 2, n.z) + clear(x, y + 1, z) + clear(x, y + 2, z);
 			if (cost < NEVER) offer(n, x, y + 1, z, WALK + 4 + cost + danger(x, y + 1, z), n.bridged);
 		}
+	}
+
+	/**
+	 * Whether digging out these blocks takes away the floor of a place to stand, either one on the way here or one that
+	 * is in the world already. Without this, stairs that turn back become a shaft that nobody can climb.
+	 */
+	private boolean undermines(Node n, int x, int low, int high, int z) {
+		Node step = n.from;
+		for (int i = 0; i < 12 && step != null; i++, step = step.from) {
+			if (step.x == x && step.z == z && step.y > low && step.y <= high + 1) return true;
+		}
+		for (int y = low; y <= high; y++) {
+			if (floor(x, y, z) && terrain.open(at.set(x, y + 1, z)) && terrain.open(at.set(x, y + 2, z))) return true;
+		}
+		return false;
 	}
 
 	/** Straight down, but only out of a tree or off a pillar. Anywhere else, stairs are better because they also lead up. */
@@ -207,12 +253,33 @@ public final class PathFinder {
 		});
 	}
 
-	/** Extra cost for standing right next to lava. */
+	/** Extra cost for standing right next to lava or where mobs are. */
 	private double danger(int x, int y, int z) {
-		for (Direction d : Direction.values()) {
-			if (terrain.lava(at.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ()))) return d == Direction.DOWN ? 60 : 30;
+		double cost = 0;
+		for (BlockPos lair : lairs) {
+			int dx = lair.getX() - x, dy = lair.getY() - y, dz = lair.getZ() - z;
+			if (dx * dx + dy * dy + dz * dz < LAIR_SIZE * LAIR_SIZE && exposed(x, y, z)) {
+				cost = LAIR;
+				break;
+			}
 		}
-		return 0;
+		if (shy && (terrain.water(at.set(x, y, z)) || terrain.open(at) && terrain.dark(at))) cost += DARK;
+		for (Direction d : Direction.values()) {
+			if (terrain.lava(at.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ()))) return cost + (d == Direction.DOWN ? 60 : 30);
+		}
+		return cost;
+	}
+
+	/** Whether this place is in the open already, or will be when it is dug out. */
+	private boolean exposed(int x, int y, int z) {
+		for (int up = 0; up <= 1; up++) {
+			if (terrain.open(at.set(x, y + up, z))) return true;
+			for (Direction d : SIDES) {
+				at.set(x + d.getStepX(), y + up, z + d.getStepZ());
+				if (terrain.open(at) && !at.equals(start) && !at.equals(start.above())) return true;
+			}
+		}
+		return false;
 	}
 
 	private static List<BlockPos> trace(Node node) {

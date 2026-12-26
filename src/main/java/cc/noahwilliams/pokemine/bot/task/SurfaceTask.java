@@ -44,7 +44,7 @@ public final class SurfaceTask extends Task {
 			return Result.RUNNING;
 		}
 		if (bot.loot().size() >= Math.min(16, bot.missing())) return push(new LootTask(bot, bot.takeLoot()));
-		if (VeinTask.find(bot, feet, 8, 3, 4) != null) return push(new VeinTask(bot, feet, 8, 3, 4));
+		if (VeinTask.find(bot, feet, 8, 3, 4, false) != null) return push(new VeinTask(bot, feet, 8, 3, 4));
 		if (!bot.loot().isEmpty()) return push(new LootTask(bot, bot.takeLoot()));
 
 		target = failures > 8 ? null : nearest(feet);

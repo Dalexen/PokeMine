@@ -74,19 +74,50 @@ public final class Supplies {
 		if (!iron && inv.count(Inv::isCobble) >= 3) {
 			return sequence("tools", wood(2, true), new CraftTask(bot, Recipe.pickaxe("stone", Inv::isCobble), 1));
 		}
-		if (inv.count("iron_ingot") >= 3) {
-			return sequence("tools", wood(2, true), new CraftTask(bot, Recipe.pickaxe("iron", "iron_ingot"::equals), 1));
-		}
-		if (canSmeltIron(3)) {
-			List<Task> steps = wood(2, true);
-			if (steps == null) return null;
-			if (inv.count("furnace") == 0) steps.add(new CraftTask(bot, Recipe.furnace(), 1));
-			steps.add(new SmeltTask(bot, "raw_iron", "iron_ingot", 3 - inv.count("iron_ingot")));
-			return sequence("tools", steps, new CraftTask(bot, Recipe.pickaxe("iron", "iron_ingot"::equals), 1));
-		}
+		if (hasIron()) return ironPickaxe();
 		if (diamond) return sequence("tools", wood(2, true), new CraftTask(bot, Recipe.pickaxe("diamond", "diamond"::equals), 1));
-		// Good enough to get the first cobblestone.
-		return iron ? null : sequence("tools", wood(2, true, 3), new CraftTask(bot, Recipe.pickaxe("wooden", Inv::isPlanks), 1));
+		return iron ? null : woodenPickaxe();
+	}
+
+	/** Good enough to get the first cobblestone. */
+	private Task woodenPickaxe() {
+		return sequence("tools", wood(2, true, 3), new CraftTask(bot, Recipe.pickaxe("wooden", Inv::isPlanks), 1));
+	}
+
+	private boolean hasIron() {
+		return inv.count("iron_ingot") >= 3 || canSmeltIron(3);
+	}
+
+	private Task ironPickaxe() {
+		List<Task> steps = wood(2, true);
+		if (steps == null) return null;
+		int missing = 3 - inv.count("iron_ingot");
+		if (missing > 0) {
+			if (inv.count("furnace") == 0) steps.add(new CraftTask(bot, Recipe.furnace(), 1));
+			steps.add(new SmeltTask(bot, "raw_iron", "iron_ingot", missing));
+		}
+		return sequence("tools", steps, new CraftTask(bot, Recipe.pickaxe("iron", "iron_ingot"::equals), 1));
+	}
+
+	/**
+	 * Makes one or two stone pickaxes, or a wooden one to get the first cobblestone, so that better ones are not worn out
+	 * on plain rock.
+	 *
+	 * @param only whether there is no other pickaxe. Otherwise it is more careful with the wood.
+	 */
+	public Task cheapPickaxe(boolean only) {
+		// The last sticks are for an iron pickaxe, if one is still needed.
+		int later = bot.wantsIronPickaxe() && bot.tools.pickaxeUses(true, false) == 0 ? 2 : 0;
+		int cobble = inv.count(Inv::isCobble);
+		if (cobble < 3) return wood((only ? 4 : 6) + later, true, 3) != null ? woodenPickaxe() : null;
+		if (wood(2 + later, true) == null) return null;
+		int amount = cobble >= 6 && inv.freeSlots() > 3 && wood(4 + later, true) != null ? 2 : 1;
+		return sequence("tools", wood(2 * amount, true), new CraftTask(bot, Recipe.pickaxe("stone", Inv::isCobble), amount));
+	}
+
+	/** Makes an iron pickaxe to spare a better one, but only from wood that is left over after a stone one. */
+	public Task spareIronPickaxe() {
+		return hasIron() && wood(4, true) != null ? ironPickaxe() : null;
 	}
 
 	private boolean canSmeltIron(int needed) {

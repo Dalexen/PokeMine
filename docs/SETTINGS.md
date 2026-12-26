@@ -21,7 +21,11 @@ Choose the block to collect. The text below the blocks says how PokeMine gets it
 
 ## Tunnel
 
-**Level** decides where the tunnel goes. *This one* stays where you are, or goes down 14 blocks first if you are on the surface. *Best for ores* goes to the level with the most of your most valuable chosen ore. *My choice* goes to the Y level you set. PokeMine digs a staircase to get there.
+**Dig down** decides where the tunnel goes. PokeMine digs a staircase to get there and mines the ores right next to it. It goes around dark caves and water if it can. If there is no safe way to the best level, it mines where it got to.
+
+- *Automatic*, the setting at first, goes to the level with the most of your most valuable chosen ore. If diamonds are ticked, that is Y -58. In worlds that end at Y 0, as before Minecraft 1.18, it is Y 12. For ores that are most common in high mountains, it stays 14 blocks below the ground. In the Nether, it goes to Y 14 if you want ancient debris and have a diamond pickaxe. For tuff and deepslate, it goes to Y -20.
+- *Stay on this level* stays where you are. On the surface, it goes down 14 blocks first.
+- *To my Y level* goes to the height you set.
 
 | Setting | At first | |
 | --- | --- | --- |
@@ -38,14 +42,15 @@ Choose the block to collect. The text below the blocks says how PokeMine gets it
 
 | Setting | At first | |
 | --- | --- | --- |
-| Craft tools | on | Makes a new pickaxe when the last one is about to break. Bring logs, planks or sticks. Stone comes from mining, and iron is smelted if there is coal. |
+| Craft tools | on | Makes new pickaxes when the old ones are about to break. Bring logs, planks or sticks. Stone comes from mining, and iron is smelted if there is coal. |
 | Keep … uses | 10 | A tool with this many uses left is put away instead of broken, so you can still repair it. Only ores that nothing else can mine still use it. |
+| Save good pickaxes | on | Digs with your cheapest pickaxe that does the job. With one iron and three stone pickaxes, it digs with the stone ones and takes the iron one for gold, redstone, diamond and emerald ore. When only better ones are left, it makes stone ones first, or a wooden one if there is no cobblestone yet. Turn it off to always dig with the fastest one. |
 | Use diamonds | off | Allows PokeMine to craft a diamond pickaxe when there is no iron. |
-| Prefer Fortune | on | Uses your pickaxe with the most Fortune for ores. |
+| Prefer Fortune | on | Uses your pickaxe with the most Fortune for ores, also when it is a good one. |
 | Smelt | on | Smelts what needs smelting, such as cobblestone into stone when your pickaxe has no Silk Touch. Furnaces are crafted if needed. |
 | Furnaces | 2 | How many furnaces to use at once. Each takes 8 cobblestone. |
 | Craft torches | on | Makes torches from coal and wood when they run out, and keeps enough wood for a pickaxe. |
-| Throw out junk | on | When the inventory is full, throws away stone, dirt and the like that you did not ask for. 64 blocks are kept for crafting and bridges. |
+| Throw out junk | on | When the inventory is full, throws away stone, dirt, worn stone pickaxes and the like that you did not ask for. 64 blocks are kept for crafting and bridges. |
 | Use chests | on | When the inventory is full, puts the loot into chests that you have with you and leaves them there. The summary tells you where. |
 
 ## Safety

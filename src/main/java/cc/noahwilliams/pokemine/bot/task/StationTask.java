@@ -33,6 +33,7 @@ public final class StationTask extends Task {
 		if (pos == null) pos = existing();
 		if (pos == null) {
 			if (child == Result.FAIL) {
+				bot.debug("No place for a {} at {}{}", kind, bot.feet().toShortString(), carved ? " again" : "");
 				if (carved) return Result.FAIL;
 				carved = true;
 				return carve();

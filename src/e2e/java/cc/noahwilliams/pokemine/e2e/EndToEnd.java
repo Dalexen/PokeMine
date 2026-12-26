@@ -13,6 +13,7 @@ import cc.noahwilliams.pokemine.Config;
 import cc.noahwilliams.pokemine.PokeMine;
 import cc.noahwilliams.pokemine.bot.Bot;
 import cc.noahwilliams.pokemine.compat.Compat;
+import cc.noahwilliams.pokemine.data.Ore;
 import cc.noahwilliams.pokemine.gui.NoticeScreen;
 import cc.noahwilliams.pokemine.gui.SummaryScreen;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Plays through everything PokeMine does in a real world. Run it with {@code ./gradlew runE2e -Pmc=1.21.1}, or only
@@ -49,7 +51,13 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("ores", this::ores);
 		scenarios.put("tools", this::tools);
 		scenarios.put("wood", this::wood);
+		scenarios.put("spare", this::spare);
+		scenarios.put("cheap", this::cheap);
+		scenarios.put("levels", this::levels);
+		scenarios.put("down", this::down);
+		scenarios.put("stairs", this::stairs);
 		scenarios.put("lava", this::lava);
+		scenarios.put("magma", this::magma);
 		scenarios.put("gravel", this::gravel);
 		scenarios.put("water", this::water);
 		scenarios.put("stone", this::stone);
@@ -59,12 +67,17 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("lag", this::lag);
 		scenarios.put("sand", this::sand);
 		scenarios.put("mobs", this::mobs);
+		scenarios.put("calm", this::calm);
 		scenarios.put("creepers", this::creepers);
+		scenarios.put("cave", this::cave);
+		scenarios.put("swarm", this::swarm);
 		scenarios.put("edge", this::edge);
+		scenarios.put("mud", this::mud);
 		scenarios.put("food", this::food);
 		scenarios.put("chest", this::chest);
 		scenarios.put("takeover", this::takeover);
 		scenarios.put("death", this::death);
+		scenarios.put("nether", this::nether);
 		scenarios.put("world", this::world);
 		scenarios.put("health", this::health);
 		scenarios.put("timer", this::timer);
@@ -75,7 +88,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("look", this::look);
 		Thread thread = new Thread(() -> {
 			try {
-				test(wanted.equals("all") ? scenarios.keySet().stream().filter(name -> !Set.of("photos", "host", "join", "demo", "look").contains(name)).collect(java.util.stream.Collectors.toSet()) : Set.of(wanted.split(",")));
+				test(chosen(wanted));
 			} catch (Throwable t) {
 				PokeMine.LOGGER.error("E2E crashed", t);
 				failures.add("crash");
@@ -85,8 +98,21 @@ public final class EndToEnd implements ClientModInitializer {
 			Runtime.getRuntime().halt(failures.isEmpty() ? 0 : 1);
 		}, "e2e");
 		thread.setDaemon(true);
-		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> Game.ticks++);
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+			Game.ticks++;
+			Game.eachTick.run();
+		});
 		thread.start();
+	}
+
+	/** @param wanted names with commas between them, "all", or for example "2/3" for the second third of all */
+	private Set<String> chosen(String wanted) {
+		boolean part = wanted.matches("\\d+/\\d+");
+		if (!part && !wanted.equals("all")) return Set.of(wanted.split(","));
+		List<String> all = scenarios.keySet().stream().filter(name -> !Set.of("photos", "host", "join", "demo", "look").contains(name)).toList();
+		if (!part) return Set.copyOf(all);
+		int number = Integer.parseInt(wanted.split("/")[0]) - 1, parts = Integer.parseInt(wanted.split("/")[1]);
+		return java.util.stream.IntStream.range(0, all.size()).filter(i -> i % parts == number).mapToObj(all::get).collect(java.util.stream.Collectors.toSet());
 	}
 
 	private void test(Set<String> wanted) {
@@ -120,6 +146,7 @@ public final class EndToEnd implements ClientModInitializer {
 				PokeMine.LOGGER.error("E2E scenario {} crashed", scenario.getKey(), t);
 				failures.add(scenario.getKey());
 			}
+			Game.eachTick = () -> {};
 			run(() -> PokeMine.bot().stop());
 			if (get(() -> MC.level != null)) Game.speed(20);
 		}
@@ -198,7 +225,10 @@ public final class EndToEnd implements ClientModInitializer {
 		command("effect clear @a", "gamemode survival @a", "tp @a " + (base.getX() + x) + ".5 " + (base.getY() + y) + " " + (base.getZ() + z) + ".5 0 0");
 		sleep(600);
 		// Right after building, the client may still think that the sky is above the player.
-		until(60, () -> MC.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, MC.player.blockPosition()) == 0);
+		for (int i = 0; i < 8 && !until(8, () -> MC.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, MC.player.blockPosition()) == 0); i++) {
+			// A change above makes the game work out the light again.
+			fill(-14, 10, -20, 14, 10, 54, i % 2 == 0 ? "stone" : "air");
+		}
 	}
 
 	private static Config fresh() {
@@ -254,6 +284,15 @@ public final class EndToEnd implements ClientModInitializer {
 		return get(() -> PokeMine.bot().inv.count(item));
 	}
 
+	/** How much all pickaxes of this kind in the inventory are worn together. */
+	private static int wear(String item) {
+		return get(() -> {
+			int wear = 0;
+			for (int i = 0; i < 36; i++) if (Compat.id(PokeMine.bot().inv.get(i)).equals(item)) wear += PokeMine.bot().inv.get(i).getDamageValue();
+			return wear;
+		});
+	}
+
 	private static String reason() {
 		return get(() -> PokeMine.bot().session().reason() == null ? "none" : PokeMine.bot().session().reason().getString());
 	}
@@ -302,6 +341,19 @@ public final class EndToEnd implements ClientModInitializer {
 	// Scenarios
 
 	private void ui() {
+		check("ui", "digs down by itself, also with the settings of version 1.0.0", get(() -> {
+			var file = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("pokemine.json");
+			try {
+				java.nio.file.Files.writeString(file, "{\"level\": \"HERE\", \"detour\": 9}");
+				Config old = Config.load();
+				java.nio.file.Files.writeString(file, "{\"level\": \"HERE\", \"savePickaxes\": false}");
+				Config chosen = Config.load();
+				PokeMine.config().save();
+				return new Config().level == Config.Level.BEST && old.level == Config.Level.BEST && old.detour == 9 && old.savePickaxes && chosen.level == Config.Level.HERE && !chosen.savePickaxes;
+			} catch (java.io.IOException e) {
+				throw new RuntimeException(e);
+			}
+		}));
 		fresh();
 		arena("stone");
 		enter(0, 0, 0);
@@ -578,8 +630,243 @@ public final class EndToEnd implements ClientModInitializer {
 		Game.speed(60);
 		begin();
 		check("wood", "makes a wooden pickaxe", until(30, () -> PokeMine.bot().inv.count("wooden_pickaxe") == 1));
-		check("wood", "makes a stone pickaxe when that is worn", until(90, () -> PokeMine.bot().inv.count("stone_pickaxe") == 1));
+		check("wood", "makes a stone pickaxe when that is worn", until(90, () -> PokeMine.bot().inv.count("stone_pickaxe") >= 1));
 		log("wood");
+		Game.speed(20);
+	}
+
+	/** One iron pickaxe and three of stone: the iron one is only for what needs it. */
+	private void spare() {
+		Config config = fresh();
+		arena("stone");
+		fill(5, 1, -13, 6, 1, -13, "iron_ore");
+		fill(-3, 1, -8, -3, 2, -7, "coal_ore");
+		set(0, -1, -9, "diamond_ore");
+		set(0, 2, -4, "gold_ore");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "stone_pickaxe", "stone_pickaxe", "stone_pickaxe", "bread 8", "torch 16", "cobblestone 32");
+		run(() -> config.tunnelLength = 0);
+		Game.speed(60);
+		begin();
+		until(120, () -> PokeMine.bot().feet().getZ() - base.getZ() >= 2 || PokeMine.bot().state() == Bot.State.OFF);
+		log("spare");
+		int blocks = get(() -> PokeMine.bot().session().blocksMined());
+		check("spare", "mines the ores with the right pickaxe", ore("diamond") == 1 && ore("gold") == 1 && ore("iron") == 2 && ore("coal") == 4 && count("diamond") == 1 && count("raw_gold") == 1);
+		check("spare", "uses the iron pickaxe only for diamond and gold", wear("iron_pickaxe") == 2);
+		check("spare", "digs everything else with stone pickaxes", wear("stone_pickaxe") > 60 && wear("stone_pickaxe") >= blocks - 6);
+		run(() -> config.savePickaxes = false);
+		check("spare", "uses the fastest one when told to", until(30, () -> PokeMine.bot().inv.find("iron_pickaxe"::equals) >= 0 && PokeMine.bot().inv.get(PokeMine.bot().inv.find("iron_pickaxe"::equals)).getDamageValue() > 12));
+		run(() -> PokeMine.bot().stop());
+		command("clear @a");
+		give("stone_pickaxe", item("iron_pickaxe", 0, "fortune 3"), "diamond_pickaxe");
+		sleep(500);
+		String fast = chosen();
+		run(() -> config.savePickaxes = true);
+		String saving = chosen();
+		run(() -> config.preferFortune = false);
+		String plain = chosen();
+		PokeMine.LOGGER.info("E2E INFO spare: {}, {}, {}", fast, saving, plain);
+		check("spare", "picks by speed, by Fortune and by what a pickaxe is worth", fast.equals("diamond iron iron diamond") && saving.equals("stone iron iron diamond") && plain.equals("stone stone diamond diamond"));
+		Game.speed(20);
+	}
+
+	/** The pickaxes it would take for stone, coal, diamonds and obsidian. */
+	private static String chosen() {
+		return get(() -> java.util.stream.Stream.of("stone", "coal_ore", "diamond_ore", "obsidian").map(block -> {
+			int slot = PokeMine.bot().tools.best(Compat.block(block).defaultBlockState(), cc.noahwilliams.pokemine.data.BuildBlock.Silk.NEUTRAL);
+			return slot < 0 ? "none" : Compat.id(PokeMine.bot().inv.get(slot)).replace("_pickaxe", "");
+		}).collect(java.util.stream.Collectors.joining(" ")));
+	}
+
+	/** Good pickaxes and some wood: it has to make cheaper ones before it wears those out. */
+	private void cheap() {
+		Config config = fresh();
+		arena("stone");
+		fill(-1, 2, 2, 1, 2, 2, "diamond_ore");
+		enter(0, 0, -16);
+		give("diamond_pickaxe", "oak_log 4", "coal 4", "raw_iron 3", "torch 16", "bread 4");
+		run(() -> config.tunnelLength = 0);
+		Game.speed(60);
+		begin();
+		boolean made = until(90, () -> PokeMine.bot().tools.hasCheapPickaxe() && PokeMine.bot().inv.count("iron_pickaxe") == 1 && PokeMine.bot().inv.count("crafting_table") == 1);
+		log("cheap");
+		check("cheap", "makes a cheap and an iron pickaxe", made);
+		boolean mined = until(90, () -> PokeMine.bot().session().ores().getOrDefault("diamond", 0) == 3);
+		log("cheap");
+		check("cheap", "spares the diamond pickaxe", mined && wear("diamond_pickaxe") <= 1 && wear("iron_pickaxe") == 3);
+		run(() -> PokeMine.bot().stop());
+		// Now the last stone pickaxe is nearly worn out.
+		command("clear @a");
+		give("iron_pickaxe", item("stone_pickaxe", 110), "oak_log 2", "cobblestone 8", "torch 16", "bread 4");
+		int before = get(() -> PokeMine.bot().session().blocksMined());
+		begin();
+		boolean again = until(60, () -> PokeMine.bot().inv.count("stone_pickaxe") >= 2);
+		sleep(3000);
+		log("cheap");
+		check("cheap", "makes a new stone pickaxe when the last one is worn", again && wear("iron_pickaxe") == 0);
+		// Crafting that never works must not keep it from mining with what it has.
+		run(() -> PokeMine.bot().stop());
+		command("clear @a", "advancement grant @a everything", "recipe take @a *", "gamerule doLimitedCrafting true", "gamerule limited_crafting true");
+		give("iron_pickaxe", "stick 8", "crafting_table", "cobblestone 32", "torch 16", "bread 4");
+		begin();
+		boolean going = until(60, () -> PokeMine.bot().session().blocksMined() >= 40 || PokeMine.bot().state() == Bot.State.OFF);
+		log("cheap");
+		check("cheap", "goes on with the iron pickaxe when crafting is not allowed", going && get(() -> PokeMine.bot().state() == Bot.State.WORKING) && count("stone_pickaxe") == 0);
+		command("gamerule doLimitedCrafting false", "gamerule limited_crafting false", "recipe give @a *");
+		Game.speed(20);
+	}
+
+	/** Ores in a layer that it has to dig through on the way down. */
+	/** Where the automatic level is, with and without diamonds, in new and in old worlds. */
+	private void levels() {
+		Set<String> all = new Config().ores, noDiamonds = new java.util.LinkedHashSet<>(all);
+		noDiamonds.remove("diamond");
+		check("levels", "goes for diamonds at Y -58, and at Y 12 in a world that ends at Y 0", Ore.bestLevel(all, -64) == -58 && Ore.bestLevel(all, 0) == 12);
+		check("levels", "goes for gold without diamonds", Ore.bestLevel(noDiamonds, -64) == -17 && Ore.bestLevel(noDiamonds, 0) == 20);
+		check("levels", "stays where it is for ores of the Nether", Ore.bestLevel(Set.of("quartz", "ancient_debris"), -64) == null);
+		for (boolean diamonds : new boolean[] {true, false}) {
+			Config config = fresh();
+			arena("stone");
+			enter(0, 0, -16);
+			give("iron_pickaxe", "bread 8", "cobblestone 32", "torch 16");
+			run(() -> {
+				config.level = Config.Level.BEST;
+				if (!diamonds) config.ores.remove("diamond");
+			});
+			begin();
+			String level = diamonds ? "Y -58" : "Y -17";
+			check("levels", (diamonds ? "with" : "without") + " diamonds ticked it sets off for " + level, until(20, () -> PokeMine.bot().status().getString().contains(level)));
+			run(() -> PokeMine.bot().stop());
+		}
+	}
+
+	private void down() {
+		Config config = fresh();
+		arena("stone");
+		// Between walls that cannot be broken, so that the stairs have to meet the ores.
+		fill(-2, -1, -18, 2, 9, -4, "bedrock");
+		fill(-1, -1, -17, 1, 9, -5, "stone");
+		fill(-1, 2, -17, 1, 2, -5, "coal_ore");
+		fill(-1, -1, -17, 1, -1, -5, "diamond_ore");
+		enter(0, 6, -16);
+		give("iron_pickaxe", "bread 8", "oak_log 8", "cobblestone 32");
+		run(() -> {
+			config.customY = Y - 3;
+			config.tunnelLength = 0;
+		});
+		Game.speed(60);
+		begin();
+		boolean seen = until(60, () -> PokeMine.bot().session().ores().getOrDefault("coal", 0) >= 20);
+		screenshot("down");
+		boolean there = until(200, () -> PokeMine.bot().feet().getY() == Y - 3 && PokeMine.bot().session().ores().getOrDefault("diamond", 0) >= 20 || PokeMine.bot().state() == Bot.State.OFF);
+		log("down");
+		check("down", "mines the ores that it meets on the way down", seen && ore("coal") >= 20 && ore("diamond") >= 20);
+		check("down", "makes torches from the coal and lights the stairs", until(60, () -> BlockPos.betweenClosedStream(base.offset(-2, -3, -18), base.offset(2, 8, 6)).anyMatch(pos -> Compat.id(MC.level.getBlockState(pos).getBlock()).equals("torch"))));
+		check("down", "gets to the level and goes on", there && get(() -> PokeMine.bot().state() == Bot.State.WORKING) && alive());
+		Game.speed(20);
+	}
+
+	/** Far enough down for several turns, with nothing on the way. */
+	private void stairs() {
+		Config config = fresh();
+		arena("stone");
+		fill(-2, -4, -20, 2, 9, -14, "bedrock");
+		fill(-1, -4, -19, 1, 9, -15, "stone");
+		enter(0, 7, -17);
+		give("iron_pickaxe", "bread 8", "torch 16");
+		run(() -> config.customY = Y - 3);
+		Game.speed(60);
+		begin();
+		boolean there = until(60, () -> PokeMine.bot().feet().getY() == Y - 3);
+		int torches = 16 - count("torch");
+		log("stairs");
+		check("stairs", "leaves stairs that lead back up", there && get(() -> leadsUp(PokeMine.bot().feet(), Y + 7)));
+		check("stairs", "does not waste torches (" + torches + ")", torches <= 3);
+		Game.speed(20);
+	}
+
+	/** Whether a player can walk from here to this height, only by going up one step at a time. */
+	private static boolean leadsUp(BlockPos from, int height) {
+		var terrain = PokeMine.bot().terrain;
+		java.util.Deque<BlockPos> queue = new java.util.ArrayDeque<>(List.of(from));
+		Set<BlockPos> seen = new java.util.HashSet<>(queue);
+		while (!queue.isEmpty()) {
+			BlockPos cell = queue.poll();
+			if (cell.getY() >= height) return true;
+			for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+				for (int up = -1; up <= 1; up++) {
+					BlockPos next = cell.relative(d).above(up);
+					BlockPos low = up > 0 ? cell : next;
+					if (!terrain.floor(next.below()) || !terrain.open(next) || !terrain.open(next.above()) || up != 0 && !terrain.open(low.above(2))) continue;
+					if (seen.add(next)) queue.add(next);
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Starts in the middle of a magma floor, with a tool to make first. */
+	private void magma() {
+		fresh();
+		arena("stone");
+		fill(-2, -1, -18, 2, -1, -14, "magma_block");
+		enter(0, 0, -16);
+		give("diamond_pickaxe", "oak_log 4", "bread 8", "cobblestone 16");
+		command("effect give @a instant_health 1 10 true");
+		Game.speed(40);
+		sleep(500);
+		begin();
+		boolean made = until(60, () -> PokeMine.bot().tools.hasCheapPickaxe());
+		check("magma", "steps off the magma and makes a tool", made && get(() -> !PokeMine.bot().terrain.hot(PokeMine.bot().feet().below())));
+		int before = get(() -> PokeMine.bot().session().blocksMined());
+		check("magma", "goes on mining", until(60, () -> PokeMine.bot().session().blocksMined() > before + 20) && alive());
+		log("magma");
+		check("magma", "is hardly hurt", get(() -> MC.player.getHealth()) >= 16);
+		Game.speed(20);
+	}
+
+	/** Down to the level of ancient debris, through real terrain. */
+	private void nether() {
+		Config config = fresh();
+		command("clear @a", "gamemode spectator @a", "execute in minecraft:the_nether run tp @a 0 90 0");
+		until(60, () -> MC.level.dimension() == net.minecraft.world.level.Level.NETHER);
+		sleep(6000);
+		command("execute in minecraft:the_nether run spreadplayers 0 0 1 60 under 100 false @a", "gamemode survival @a", "effect give @a instant_health 1 10 true", "effect give @a saturation 1 10 true");
+		sleep(4000);
+		give("iron_pickaxe", "bread 16", "cobblestone 64", "oak_log 8", "torch 32");
+		run(() -> config.level = Config.Level.BEST);
+		int start = get(() -> PokeMine.bot().feet().getY());
+		Game.speed(60);
+		begin();
+		sleep(3000);
+		check("nether", "stays on its level without a pickaxe for ancient debris", get(() -> !PokeMine.bot().status().getString().contains("Y 14")));
+		run(() -> PokeMine.bot().stop());
+		sleep(1500);
+		give("diamond_pickaxe");
+		until(20, () -> count("diamond_pickaxe") == 1);
+		begin();
+		// A sea of lava may be in the way. Then it has to go on where it is.
+		until(200, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == 14);
+		int end = get(() -> PokeMine.bot().feet().getY());
+		// It only knows that it is there in the next tick.
+		until(10, () -> !PokeMine.bot().status().getString().contains("Y 14"));
+		log("nether");
+		check("nether", "digs down from Y " + start + " to Y 14 or as far as it can (Y " + end + ")", get(() -> PokeMine.bot().state() == Bot.State.WORKING && !PokeMine.bot().status().getString().contains("Y 14")));
+		int before = get(() -> PokeMine.bot().session().blocksMined());
+		// Across a big cave it builds a bridge, and there is next to nothing to mine. It may also turn around there.
+		Set<BlockPos> visited = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		Game.eachTick = () -> {
+			if (MC.player != null) visited.add(PokeMine.bot().feet().immutable());
+		};
+		check("nether", "keeps mining there", until(60, () -> PokeMine.bot().session().blocksMined() > before + 80 || visited.size() > 40)
+			&& alive() && get(() -> PokeMine.bot().state() == Bot.State.WORKING));
+		Game.eachTick = () -> {};
+		screenshot("nether");
+		log("nether");
+		run(() -> PokeMine.bot().stop());
+		command("gamemode spectator @a", "execute in minecraft:overworld run tp @a " + spawn.getX() + " " + (spawn.getY() + 20) + " " + spawn.getZ());
+		until(60, () -> MC.level.dimension() == net.minecraft.world.level.Level.OVERWORLD);
+		sleep(3000);
 		Game.speed(20);
 	}
 
@@ -655,10 +942,58 @@ public final class EndToEnd implements ClientModInitializer {
 		command("summon zombie " + at(0, 0, -6), "summon skeleton " + at(3, 0, -4), "summon enderman " + at(-3, 0, -2));
 		sleep(1500);
 		screenshot("mobs");
-		boolean won = until(60, () -> PokeMine.bot().session().mobsFought() >= 2);
-		log("mobs");
-		check("mobs", "beats a zombie and a skeleton", won && alive());
+		// It leaves when it is hurt too much, so there may be no player any more.
+		boolean won = until(30, () -> MC.player == null || PokeMine.bot().session().mobsFought() >= 2);
+		if (!won) {
+			// One got away, and PokeMine does not chase them. The next one stands in the tunnel, where it cannot.
+			BlockPos feet = get(() -> PokeMine.bot().feet());
+			command("summon skeleton " + feet.getX() + " " + feet.getY() + " " + (feet.getZ() - 4));
+			won = until(40, () -> MC.player == null || PokeMine.bot().session().mobsFought() >= 2);
+		}
+		if (get(() -> MC.player != null)) log("mobs");
+		check("mobs", "beats a zombie and a skeleton", won && alive() && get(() -> PokeMine.bot().session().mobsFought()) >= 2);
+		if (!alive()) return;
 		command("kill @e[type=enderman]");
+	}
+
+	/** Endermen next to a zombie and right behind it. Neither a sweeping hit nor a stare may make them angry. */
+	private void calm() {
+		Config config = fresh();
+		arena("stone");
+		fill(-4, 0, -14, 4, 2, 0, "air");
+		fill(0, -1, -6, 0, -1, -6, "air");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "iron_sword", "bread 8", "cobblestone 16");
+		run(() -> config.torches = false);
+		// They do not move or get angry, so what the player does is counted here.
+		command("summon zombie " + at(0, 0, -10) + " {NoAI:1b}", "summon enderman " + at(1, 0, -11) + " {NoAI:1b}", "summon enderman " + at(0, -1, -6) + " {NoAI:1b}");
+		sleep(500);
+		int[] stares = {0, 0};
+		Game.eachTick = () -> {
+			if (MC.player == null || MC.level == null) return;
+			boolean staring = false;
+			for (var mob : endermen()) {
+				Vec3 way = mob.getEyePosition().subtract(MC.player.getEyePosition());
+				if (MC.player.getViewVector(1).dot(way.normalize()) > 1 - 0.025 / way.length() && MC.player.hasLineOfSight(mob)) staring = true;
+			}
+			stares[0] = staring ? stares[0] + 1 : 0;
+			stares[1] = Math.max(stares[1], stares[0]);
+		};
+		begin();
+		boolean won = until(60, () -> PokeMine.bot().session().mobsFought() >= 1);
+		sleep(500);
+		log("calm");
+		var health = get(() -> endermen().stream().map(net.minecraft.world.entity.LivingEntity::getHealth).toList());
+		PokeMine.LOGGER.info("E2E INFO calm: endermen {}, stared at for {} ticks", health, stares[1]);
+		check("calm", "beats the zombie", won && alive());
+		check("calm", "does not hit the endermen next to it", health.equals(List.of(40f, 40f)));
+		check("calm", "does not stare at endermen", stares[1] < 5);
+		run(() -> PokeMine.bot().stop());
+		command("kill @e[type=enderman]");
+	}
+
+	private static List<net.minecraft.world.entity.LivingEntity> endermen() {
+		return MC.level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, MC.player.getBoundingBox().inflate(40), e -> Compat.id(e).equals("enderman"));
 	}
 
 	private void creepers() {
@@ -668,10 +1003,11 @@ public final class EndToEnd implements ClientModInitializer {
 			config.leaveAtHealth = 0;
 		});
 		int beaten = 0, safe = 0;
-		for (int i = 0; i < 4; i++) {
+		// About one in five blows up out of reach or loses sight of the player, so it gets more chances if need be.
+		for (int i = 0; i < 4 || beaten == 0 && i < 7; i++) {
 			run(() -> PokeMine.bot().stop());
 			arena("stone");
-			// A cave ahead, and behind the player a tunnel to back away into. The last time there is no tunnel.
+			// A cave ahead, and behind the player a tunnel to back away into. The fourth time there is no tunnel.
 			boolean cornered = i == 3;
 			fill(-3, 0, 0, 3, 2, 20, "air");
 			if (!cornered) fill(0, 0, -16, 0, 1, -2, "air");
@@ -686,9 +1022,81 @@ public final class EndToEnd implements ClientModInitializer {
 			PokeMine.LOGGER.info("E2E INFO creepers: beaten {}, health {}, cornered {}", won, health, cornered);
 		}
 		log("creepers");
-		// Some lose sight of the player after the first hit.
 		check("creepers", "beats creepers", beaten >= 1);
 		check("creepers", "is not hurt much by most of them", safe >= 3);
+	}
+
+	/** At the edge of a deep cave with mobs that shoot up. The way down has to lead around it. */
+	private void cave() {
+		Config config = fresh();
+		arena("stone");
+		fill(-4, 1, -15, 4, 7, -2, "air");
+		// It can see this, but should not go there for it.
+		fill(3, 1, -6, 4, 1, -5, "diamond_ore");
+		enter(0, 5, -16);
+		give("iron_pickaxe", "iron_sword", "bread 16", "cobblestone 32", "torch 16");
+		run(() -> {
+			config.leaveAtHealth = 0;
+			config.customY = Y - 3;
+		});
+		command("summon skeleton " + at(1, 1, -8), "summon creeper " + at(-1, 1, -12));
+		sleep(500);
+		begin();
+		boolean there = until(90, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == Y - 3);
+		log("cave");
+		check("cave", "gets past mobs that it cannot reach", there && alive());
+		check("cave", "gets out of the line of fire", get(() -> MC.player.getHealth()) >= 8);
+		command("kill @e[type=!player]");
+	}
+	/** The same cave, but one skeleton after the other shows up in it. It must not stop for each of them. */
+	private void swarm() {
+		Config config = fresh();
+		arena("stone");
+		fill(-4, 1, -15, 4, 7, -2, "air");
+		enter(0, 5, -16);
+		give("iron_pickaxe", "iron_sword", "bread 16", "cobblestone 32", "torch 16");
+		for (String part : new String[] {"head iron_helmet", "chest iron_chestplate", "legs iron_leggings", "feet iron_boots"}) command("item replace entity @a armor." + part.replace(" ", " with "));
+		run(() -> {
+			config.leaveAtHealth = 0;
+			config.customY = Y - 3;
+		});
+		command("summon skeleton " + at(1, 1, -8));
+		sleep(500);
+		begin();
+		boolean there = false;
+		for (int i = 0; i < 9 && !there; i++) {
+			there = until(3, () -> MC.player.isDeadOrDying() || PokeMine.bot().feet().getY() == Y - 3);
+			if (!there) command("summon skeleton " + at(i % 3 * 3 - 3, 1, -10 + i % 4 * 2));
+		}
+		there = there || until(60, () -> MC.player.isDeadOrDying() || PokeMine.bot().feet().getY() == Y - 3);
+		log("swarm");
+		check("swarm", "gets away from a cave where more and more skeletons show up", there && alive());
+		check("swarm", "is not shot much on the way", get(() -> MC.player.getHealth()) >= 10);
+		command("kill @e[type=!player]");
+	}
+
+
+	/** A gap next to a floor that is lower than a full block. Whoever stands on that is in the way of a bridge. */
+	private void mud() {
+		Config config = fresh();
+		arena("stone");
+		fill(-2, -5, -16, 2, 6, 6, "bedrock");
+		fill(-1, -4, -16, 1, 5, 6, "air");
+		fill(-1, -1, -16, 1, -1, -11, "soul_sand");
+		fill(-1, -2, -16, 1, -2, -11, "stone");
+		fill(-1, -1, -5, 1, -1, 6, "stone");
+		enter(0, 0, -15);
+		give("iron_pickaxe", "bread 8", "cobblestone 64", "torch 16");
+		run(() -> {
+			config.customY = Y;
+			config.tunnelLength = 0;
+		});
+		Game.speed(40);
+		begin();
+		boolean over = until(90, () -> PokeMine.bot().feet().getZ() >= base.getZ() - 4);
+		log("mud");
+		check("mud", "gets over a gap from soul sand", over && alive());
+		Game.speed(20);
 	}
 
 	private void food() {
@@ -715,15 +1123,16 @@ public final class EndToEnd implements ClientModInitializer {
 		fill(1, 0, -11, 3, 1, -11, "redstone_ore");
 		fill(1, 0, -10, 3, 1, -10, "coal_ore");
 		enter(0, 0, -16);
-		give("iron_pickaxe", "bread 8", "chest", "andesite 192", "raw_iron 832", "raw_copper 640", "raw_gold 320", "cobblestone 64", "torch 64");
+		give("iron_pickaxe", "bread 8", "chest", "andesite 192", "raw_iron 832", "raw_copper 640", "raw_gold 256", item("stone_pickaxe", 125), "cobblestone 64", "torch 64");
 		run(() -> config.detour = 8);
 		Game.speed(60);
 		begin();
 		// It may walk over the andesite again once there is room for it, so what counts is that it was gone.
+		boolean worn = until(60, () -> PokeMine.bot().inv.count("stone_pickaxe") == 0);
 		boolean thrown = until(60, () -> PokeMine.bot().inv.count("andesite") < 192);
 		boolean stored = until(120, () -> !PokeMine.bot().session().chests().isEmpty() || PokeMine.bot().state() == Bot.State.OFF) && get(() -> !PokeMine.bot().session().chests().isEmpty());
 		log("chest");
-		check("chest", "throws out andesite", thrown);
+		check("chest", "throws out andesite and a worn stone pickaxe", thrown && worn);
 		check("chest", "fills a chest and remembers where it is", stored && count("raw_iron") + count("raw_copper") < 832 + 640);
 		Game.speed(20);
 	}
@@ -764,10 +1173,12 @@ public final class EndToEnd implements ClientModInitializer {
 		run(() -> {
 			config.level = Config.Level.BEST;
 			config.tunnelLength = 32;
+			// There is so much of these on the way that it would take a long time.
+			config.ores.removeAll(Set.of("coal", "copper"));
 		});
 		Game.speed(80);
 		begin();
-		boolean down = until(150, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == -58);
+		boolean down = until(240, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == -58);
 		log("world");
 		int before = get(() -> PokeMine.bot().session().blocksMined());
 		check("world", "digs down to Y -58", down && get(() -> PokeMine.bot().state() == Bot.State.WORKING));

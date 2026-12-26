@@ -11,6 +11,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -71,6 +72,16 @@ public final class Terrain {
 		return level().getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
 	}
 
+	/** Whether no light gets here at all, so that mobs may appear. */
+	public boolean dark(BlockPos pos) {
+		return level().getBrightness(LightLayer.BLOCK, pos) == 0 && level().getBrightness(LightLayer.SKY, pos) == 0;
+	}
+
+	/** Whether standing on this block burns. */
+	public boolean hot(BlockPos pos) {
+		return state(pos).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK);
+	}
+
 	public boolean lava(BlockPos pos) {
 		return state(pos).getFluidState().is(FluidTags.LAVA);
 	}
@@ -100,6 +111,11 @@ public final class Terrain {
 	public boolean floor(BlockPos pos) {
 		BlockState state = state(pos);
 		return (traits(state.getBlock()) & FLOOR) != 0 && (state.isFaceSturdy(level(), pos, Direction.UP) || state.is(BlockTags.LEAVES));
+	}
+
+	/** Whether this block is lower than others, like soul sand. Whoever stands on it is in the way of a block placed next to it. */
+	public boolean low(BlockPos pos) {
+		return floor(pos) && state(pos).getCollisionShape(level(), pos).max(Direction.Axis.Y) < 1;
 	}
 
 	/** Whether something can be put on top of this block. Unlike the player, a torch does not stay on leaves. */

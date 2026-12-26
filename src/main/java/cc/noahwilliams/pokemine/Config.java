@@ -4,6 +4,7 @@ import cc.noahwilliams.pokemine.data.BuildBlock;
 import cc.noahwilliams.pokemine.data.Ore;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,7 +18,7 @@ public final class Config {
 	/** What PokeMine is after. */
 	public enum Mode { ORES, BLOCKS }
 
-	/** Which level to dig the tunnel on. */
+	/** Which level to dig the tunnel on: this one, the best one for the ores or the one the player has set. */
 	public enum Level { HERE, BEST, CUSTOM }
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -37,7 +38,7 @@ public final class Config {
 	public int blockAmount = 256;
 	public boolean oresWhileCollecting = true;
 
-	public Level level = Level.HERE;
+	public Level level = Level.BEST;
 	public int customY = -54;
 	/** Tunnel blocks from one pair of holes to the next. */
 	public int holeSpacing = 3;
@@ -54,6 +55,8 @@ public final class Config {
 
 	public boolean craftTools = true;
 	public boolean craftTorches = true;
+	/** Dig with the cheapest pickaxe that does the job, and make cheap ones, so that the good ones last. */
+	public boolean savePickaxes = true;
 	public boolean diamondTools = false;
 	/** Uses left at which a tool is put away and replaced. */
 	public int toolReserve = 10;
@@ -85,7 +88,12 @@ public final class Config {
 	public static Config load() {
 		Config config = null;
 		try {
-			if (Files.exists(FILE)) config = GSON.fromJson(Files.readString(FILE), Config.class);
+			if (Files.exists(FILE)) {
+				JsonObject json = GSON.fromJson(Files.readString(FILE), JsonObject.class);
+				config = GSON.fromJson(json, Config.class);
+				// In version 1.0.0, staying on the same level was only what nobody had changed yet.
+				if (config != null && !json.has("savePickaxes") && config.level == Level.HERE) config.level = Level.BEST;
+			}
 		} catch (IOException | RuntimeException e) {
 			PokeMine.LOGGER.warn("Could not read {}, using the default settings", FILE, e);
 		}
