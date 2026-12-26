@@ -27,7 +27,9 @@ public final class Combat {
 
 	/** Ticks without a hit before it stops trying. Each tick of just standing there counts three times. */
 	private static final int PATIENCE = 120;
-	/** The same while others that it cannot reach are around. Then the thing to do is to get out of there. */
+	/** After giving up on something it only fights what is within reach for a while, because turning to each new mob would keep it from getting away. */
+	private static final int FLIGHT = 200;
+	/** For as long again it gives up sooner. */
 	private static final int WARY_PATIENCE = 15;
 
 	private final Bot bot;
@@ -37,7 +39,8 @@ public final class Combat {
 	/** Where those are, and until when to keep away from there. */
 	private final Map<BlockPos, Integer> lairs = new HashMap<>();
 	private LivingEntity target;
-	private int engaged, stalled, alarms, clock, waryUntil;
+	private int engaged, stalled, alarms, clock;
+	private int fleeUntil = -FLIGHT;
 
 	Combat(Bot bot) {
 		this.bot = bot;
@@ -45,7 +48,8 @@ public final class Combat {
 
 	void reset() {
 		target = null;
-		stalled = waryUntil = 0;
+		stalled = 0;
+		fleeUntil = -FLIGHT;
 		ignoredUntil.clear();
 		avoidedUntil.clear();
 		lairs.clear();
@@ -77,7 +81,7 @@ public final class Combat {
 		double distance = Math.sqrt(entity.distanceToSqr(player));
 		if (NEUTRAL.contains(id) && !angry && !(id.contains("spider") && distance < 4)) return false;
 		boolean lit = entity instanceof Creeper creeper && creeper.getSwellDir() > 0;
-		if (!lit && avoidedUntil.getOrDefault(entity.getId(), 0) > clock && gap(player, entity) > REACH) return false;
+		if (!lit && (clock < fleeUntil || avoidedUntil.getOrDefault(entity.getId(), 0) > clock) && gap(player, entity) > REACH) return false;
 		if (distance > (SHOOTERS.contains(id) ? 12 : lit ? FUSE_RANGE : 6)) return false;
 		return player.hasLineOfSight(entity);
 	}
@@ -126,7 +130,7 @@ public final class Combat {
 			if (distance <= REACH && player.getAttackStrengthScale(0.5f) > 0.6f) hit(player);
 			return true;
 		}
-		if (distance > REACH && ++stalled > (clock < waryUntil ? WARY_PATIENCE : PATIENCE)) {
+		if (distance > REACH && ++stalled > (clock < fleeUntil + FLIGHT ? WARY_PATIENCE : PATIENCE)) {
 			avoid(player);
 			return false;
 		}
@@ -168,7 +172,7 @@ public final class Combat {
 			lairs.put(entity.blockPosition().immutable(), clock + 1200);
 		}
 		stalled = 0;
-		waryUntil = clock + 400;
+		fleeUntil = clock + FLIGHT;
 		alarms++;
 		target = null;
 	}
