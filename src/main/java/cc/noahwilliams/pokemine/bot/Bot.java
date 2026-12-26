@@ -696,7 +696,7 @@ public final class Bot {
 		if (config.level == Config.Level.CUSTOM) level = config.customY;
 		if (config.level == Config.Level.BEST) {
 			if (mc.level.dimension() == Level.NETHER) level = config.ores.contains("ancient_debris") && canMine("ancient_debris") ? 14 : null;
-			else if (overworld && building == null) level = bestLevel(config);
+			else if (overworld && building == null) level = Ore.bestLevel(config.ores, Compat.minY(mc.level));
 			else if (overworld && building.sources().contains("tuff") && feet > -8) level = -20;
 			// Some ores are most common in high mountains. Below lower ground, the best place is not far under the surface.
 			if (overworld && level != null) level = Math.min(level, mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, feet().getX(), feet().getZ()) - 14);
@@ -715,14 +715,5 @@ public final class Bot {
 
 	private boolean canMine(String block) {
 		return tools.best(Compat.block(block).defaultBlockState(), BuildBlock.Silk.NEUTRAL) >= 0;
-	}
-
-	private static Integer bestLevel(Config config) {
-		for (Ore ore : Ore.ALL) {
-			// Emeralds are only found inside mountains, so they do not decide unless they are all that is wanted.
-			if (!config.ores.contains(ore.id()) || ore.bestY() == null || ore.id().equals("emerald") && config.ores.size() > 1) continue;
-			return ore.bestY();
-		}
-		return null;
 	}
 }

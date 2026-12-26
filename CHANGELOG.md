@@ -3,6 +3,7 @@
 ## 1.1.0
 
 - Digs down by itself, to the level with the most of your most valuable ore. Before, you had to turn that on. If you want PokeMine to stay on your level, choose **Dig down: stay on this level** on the Tunnel page
+- Knows the right level for diamonds: Y -58, or Y 12 in worlds that end at Y 0, as before Minecraft 1.18. The other ores have their old levels there too
 - Mines the ores right next to the stairs on the way down. It also lights the stairs and makes tools there
 - Digs around dark caves and water on the way down, and keeps away from mobs that it cannot reach
 - Digs with the cheapest pickaxe that does the job. Iron, diamond and enchanted pickaxes are kept for the ores that need them

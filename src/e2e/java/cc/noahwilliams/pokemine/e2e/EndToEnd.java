@@ -13,6 +13,7 @@ import cc.noahwilliams.pokemine.Config;
 import cc.noahwilliams.pokemine.PokeMine;
 import cc.noahwilliams.pokemine.bot.Bot;
 import cc.noahwilliams.pokemine.compat.Compat;
+import cc.noahwilliams.pokemine.data.Ore;
 import cc.noahwilliams.pokemine.gui.NoticeScreen;
 import cc.noahwilliams.pokemine.gui.SummaryScreen;
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("wood", this::wood);
 		scenarios.put("spare", this::spare);
 		scenarios.put("cheap", this::cheap);
+		scenarios.put("levels", this::levels);
 		scenarios.put("down", this::down);
 		scenarios.put("stairs", this::stairs);
 		scenarios.put("lava", this::lava);
@@ -714,6 +716,29 @@ public final class EndToEnd implements ClientModInitializer {
 	}
 
 	/** Ores in a layer that it has to dig through on the way down. */
+	/** Where the automatic level is, with and without diamonds, in new and in old worlds. */
+	private void levels() {
+		Set<String> all = new Config().ores, noDiamonds = new java.util.LinkedHashSet<>(all);
+		noDiamonds.remove("diamond");
+		check("levels", "goes for diamonds at Y -58, and at Y 12 in a world that ends at Y 0", Ore.bestLevel(all, -64) == -58 && Ore.bestLevel(all, 0) == 12);
+		check("levels", "goes for gold without diamonds", Ore.bestLevel(noDiamonds, -64) == -17 && Ore.bestLevel(noDiamonds, 0) == 20);
+		check("levels", "stays where it is for ores of the Nether", Ore.bestLevel(Set.of("quartz", "ancient_debris"), -64) == null);
+		for (boolean diamonds : new boolean[] {true, false}) {
+			Config config = fresh();
+			arena("stone");
+			enter(0, 0, -16);
+			give("iron_pickaxe", "bread 8", "cobblestone 32", "torch 16");
+			run(() -> {
+				config.level = Config.Level.BEST;
+				if (!diamonds) config.ores.remove("diamond");
+			});
+			begin();
+			String level = diamonds ? "Y -58" : "Y -17";
+			check("levels", (diamonds ? "with" : "without") + " diamonds ticked it sets off for " + level, until(20, () -> PokeMine.bot().status().getString().contains(level)));
+			run(() -> PokeMine.bot().stop());
+		}
+	}
+
 	private void down() {
 		Config config = fresh();
 		arena("stone");

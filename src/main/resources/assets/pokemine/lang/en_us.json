@@ -87,7 +87,7 @@
 	"pokemine.level.here": "Dig down: stay on this level",
 	"pokemine.level.best": "Dig down: automatic",
 	"pokemine.level.custom": "Dig down: to my Y level",
-	"pokemine.level.tip": "Where to dig the tunnel. PokeMine digs a staircase to get there, and mines the ores it sees on the way.\n\nAutomatic: to the level with the most of your most valuable chosen ore.\n\nStay on this level: only leaves the surface, by going down 14 blocks.",
+	"pokemine.level.tip": "Where to dig the tunnel. PokeMine digs a staircase to get there, and mines the ores it sees on the way.\n\nAutomatic: to the level with the most of your most valuable chosen ore. For diamonds that is Y -58, or Y 12 in worlds that end at Y 0, as before Minecraft 1.18.\n\nStay on this level: only leaves the surface, by going down 14 blocks.",
 	"pokemine.option.custom_y": "Y level: %s",
 	"pokemine.option.custom_y.zero": "Y level: 0",
 	"pokemine.option.custom_y.tip": "The height your feet are at in the tunnel.",

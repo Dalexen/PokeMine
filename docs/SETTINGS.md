@@ -23,7 +23,7 @@ Choose the block to collect. The text below the blocks says how PokeMine gets it
 
 **Dig down** decides where the tunnel goes. PokeMine digs a staircase to get there and mines the ores right next to it. It goes around dark caves and water if it can. If there is no safe way to the best level, it mines where it got to.
 
-- *Automatic*, the setting at first, goes to the level with the most of your most valuable chosen ore: Y -58 for diamonds. For ores that are most common in high mountains, it stays 14 blocks below the ground. In the Nether, it goes to Y 14 if you want ancient debris and have a diamond pickaxe. For tuff and deepslate, it goes to Y -20.
+- *Automatic*, the setting at first, goes to the level with the most of your most valuable chosen ore. If diamonds are ticked, that is Y -58. In worlds that end at Y 0, as before Minecraft 1.18, it is Y 12. For ores that are most common in high mountains, it stays 14 blocks below the ground. In the Nether, it goes to Y 14 if you want ancient debris and have a diamond pickaxe. For tuff and deepslate, it goes to Y -20.
 - *Stay on this level* stays where you are. On the surface, it goes down 14 blocks first.
 - *To my Y level* goes to the height you set.
 
