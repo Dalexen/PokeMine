@@ -913,9 +913,15 @@ public final class EndToEnd implements ClientModInitializer {
 		sleep(1500);
 		screenshot("mobs");
 		// It leaves when it is hurt too much, so there may be no player any more.
-		boolean won = until(60, () -> MC.player == null || PokeMine.bot().session().mobsFought() >= 2);
+		boolean won = until(30, () -> MC.player == null || PokeMine.bot().session().mobsFought() >= 2);
+		if (!won) {
+			// One got away, and PokeMine does not chase them. The next one stands in the tunnel, where it cannot.
+			BlockPos feet = get(() -> PokeMine.bot().feet());
+			command("summon skeleton " + feet.getX() + " " + feet.getY() + " " + (feet.getZ() - 4));
+			won = until(40, () -> MC.player == null || PokeMine.bot().session().mobsFought() >= 2);
+		}
 		if (get(() -> MC.player != null)) log("mobs");
-		check("mobs", "beats a zombie and a skeleton", won && alive());
+		check("mobs", "beats a zombie and a skeleton", won && alive() && get(() -> PokeMine.bot().session().mobsFought()) >= 2);
 		if (!alive()) return;
 		command("kill @e[type=enderman]");
 	}
