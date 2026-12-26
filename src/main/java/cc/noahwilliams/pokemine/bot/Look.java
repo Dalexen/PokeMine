@@ -42,7 +42,7 @@ public final class Look {
 		for (LivingEntity enderman : endermen) {
 			Vec3 way = enderman.getEyePosition().subtract(player.getEyePosition());
 			double distance = way.length();
-			double angle = Math.acos(Mth.clamp(view.dot(way.normalize()), -1, 1)), limit = Math.acos(1 - 0.025 / Math.max(distance, 0.5));
+			double angle = Math.acos(Math.max(-1, Math.min(1, view.dot(way.normalize())))), limit = Math.acos(1 - 0.025 / Math.max(distance, 0.5));
 			if (angle < limit + 0.05 && player.hasLineOfSight(enderman)) return true;
 		}
 		return false;
