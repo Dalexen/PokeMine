@@ -23,6 +23,8 @@ final class Game {
 	/** Counts client ticks. */
 	static volatile int ticks;
 	private static int wanted = 20;
+	/** Done in every tick while a scenario needs it. */
+	static volatile Runnable eachTick = () -> {};
 
 	private Game() {}
 

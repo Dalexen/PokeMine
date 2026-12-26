@@ -130,13 +130,31 @@ public final class Combat {
 		}
 		int weapon = bot.tools.weapon();
 		boolean ready = weapon < 0 || bot.inv.hold(weapon);
-		boolean aligned = bot.look.at(player, target.getEyePosition().add(0, -target.getBbHeight() * 0.25, 0));
+		boolean aligned = bot.look.politely(player, target.getEyePosition().add(0, -target.getBbHeight() * 0.25, 0));
 		if (distance <= REACH) {
-			if (ready && aligned && player.getAttackStrengthScale(0.5f) >= 0.95f) hit(player);
+			float charge = player.getAttackStrengthScale(0.5f);
+			if (ready && aligned && bystanders(player)) {
+				// A fully charged sword also hits everything next to the target, and that makes calm mobs angry.
+				if (charge > 0.8f) {
+					Compat.swing(player, true);
+					player.resetAttackStrengthTicker();
+				} else if (charge > 0.6f) {
+					hit(player);
+				}
+			} else if (ready && aligned && charge >= 0.95f) {
+				hit(player);
+			}
 		} else if (!step(player, target.getX(), target.getZ())) {
 			stalled += 2;
 		}
 		return true;
+	}
+
+	/** Whether a sweeping hit would also strike a mob that is better left alone. */
+	private boolean bystanders(LocalPlayer player) {
+		if (!Compat.id(player.getMainHandItem()).endsWith("_sword")) return false;
+		return !player.level().getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(1.5, 0.5, 1.5), entity -> entity != target && entity.isAlive()
+			&& NEUTRAL.contains(Compat.id(entity)) && !(entity instanceof Mob mob && mob.isAggressive()) && entity.distanceToSqr(player) < 12).isEmpty();
 	}
 
 	/** Leaves everything alone that cannot be reached, and has the way planned again around it. */

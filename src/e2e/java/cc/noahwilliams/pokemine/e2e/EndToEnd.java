@@ -25,6 +25,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Plays through everything PokeMine does in a real world. Run it with {@code ./gradlew runE2e -Pmc=1.21.1}, or only
@@ -64,6 +65,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("lag", this::lag);
 		scenarios.put("sand", this::sand);
 		scenarios.put("mobs", this::mobs);
+		scenarios.put("calm", this::calm);
 		scenarios.put("creepers", this::creepers);
 		scenarios.put("cave", this::cave);
 		scenarios.put("edge", this::edge);
@@ -93,7 +95,10 @@ public final class EndToEnd implements ClientModInitializer {
 			Runtime.getRuntime().halt(failures.isEmpty() ? 0 : 1);
 		}, "e2e");
 		thread.setDaemon(true);
-		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> Game.ticks++);
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+			Game.ticks++;
+			Game.eachTick.run();
+		});
 		thread.start();
 	}
 
@@ -138,6 +143,7 @@ public final class EndToEnd implements ClientModInitializer {
 				PokeMine.LOGGER.error("E2E scenario {} crashed", scenario.getKey(), t);
 				failures.add(scenario.getKey());
 			}
+			Game.eachTick = () -> {};
 			run(() -> PokeMine.bot().stop());
 			if (get(() -> MC.level != null)) Game.speed(20);
 		}
@@ -816,6 +822,8 @@ public final class EndToEnd implements ClientModInitializer {
 		// A sea of lava may be in the way. Then it has to go on where it is.
 		until(200, () -> PokeMine.bot().state() == Bot.State.OFF || PokeMine.bot().feet().getY() == 14);
 		int end = get(() -> PokeMine.bot().feet().getY());
+		// It only knows that it is there in the next tick.
+		until(10, () -> !PokeMine.bot().status().getString().contains("Y 14"));
 		log("nether");
 		check("nether", "digs down from Y " + start + " to Y 14 or as far as it can (Y " + end + ")", get(() -> PokeMine.bot().state() == Bot.State.WORKING && !PokeMine.bot().status().getString().contains("Y 14")));
 		int before = get(() -> PokeMine.bot().session().blocksMined());
@@ -904,10 +912,52 @@ public final class EndToEnd implements ClientModInitializer {
 		command("summon zombie " + at(0, 0, -6), "summon skeleton " + at(3, 0, -4), "summon enderman " + at(-3, 0, -2));
 		sleep(1500);
 		screenshot("mobs");
-		boolean won = until(60, () -> PokeMine.bot().session().mobsFought() >= 2);
-		log("mobs");
+		// It leaves when it is hurt too much, so there may be no player any more.
+		boolean won = until(60, () -> MC.player == null || PokeMine.bot().session().mobsFought() >= 2);
+		if (get(() -> MC.player != null)) log("mobs");
 		check("mobs", "beats a zombie and a skeleton", won && alive());
+		if (!alive()) return;
 		command("kill @e[type=enderman]");
+	}
+
+	/** Endermen next to a zombie and right behind it. Neither a sweeping hit nor a stare may make them angry. */
+	private void calm() {
+		Config config = fresh();
+		arena("stone");
+		fill(-4, 0, -14, 4, 2, 0, "air");
+		fill(0, -1, -6, 0, -1, -6, "air");
+		enter(0, 0, -16);
+		give("iron_pickaxe", "iron_sword", "bread 8", "cobblestone 16");
+		run(() -> config.torches = false);
+		// They do not move or get angry, so what the player does is counted here.
+		command("summon zombie " + at(0, 0, -10) + " {NoAI:1b}", "summon enderman " + at(1, 0, -11) + " {NoAI:1b}", "summon enderman " + at(0, -1, -6) + " {NoAI:1b}");
+		sleep(500);
+		int[] stares = {0, 0};
+		Game.eachTick = () -> {
+			if (MC.player == null || MC.level == null) return;
+			boolean staring = false;
+			for (var mob : endermen()) {
+				Vec3 way = mob.getEyePosition().subtract(MC.player.getEyePosition());
+				if (MC.player.getViewVector(1).dot(way.normalize()) > 1 - 0.025 / way.length() && MC.player.hasLineOfSight(mob)) staring = true;
+			}
+			stares[0] = staring ? stares[0] + 1 : 0;
+			stares[1] = Math.max(stares[1], stares[0]);
+		};
+		begin();
+		boolean won = until(60, () -> PokeMine.bot().session().mobsFought() >= 1);
+		sleep(500);
+		log("calm");
+		var health = get(() -> endermen().stream().map(net.minecraft.world.entity.LivingEntity::getHealth).toList());
+		PokeMine.LOGGER.info("E2E INFO calm: endermen {}, stared at for {} ticks", health, stares[1]);
+		check("calm", "beats the zombie", won && alive());
+		check("calm", "does not hit the endermen next to it", health.equals(List.of(40f, 40f)));
+		check("calm", "does not stare at endermen", stares[1] < 5);
+		run(() -> PokeMine.bot().stop());
+		command("kill @e[type=enderman]");
+	}
+
+	private static List<net.minecraft.world.entity.LivingEntity> endermen() {
+		return MC.level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, MC.player.getBoundingBox().inflate(40), e -> Compat.id(e).equals("enderman"));
 	}
 
 	private void creepers() {

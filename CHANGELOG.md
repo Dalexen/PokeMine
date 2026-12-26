@@ -12,6 +12,7 @@
 - In the Nether, only goes down to ancient debris if you have a pickaxe that can mine it
 - Throws out worn stone pickaxes when the inventory is full
 - Gets over gaps next to soul sand and mud, and no longer tries the same thing again and again when it is stuck
+- Leaves endermen and piglins alone in a fight: it does not hit them by accident when they stand next to another mob, and does not look endermen in the eyes
 - Steps off magma blocks right away, and sneaks on them so that they do not burn
 
 ## 1.0.0
