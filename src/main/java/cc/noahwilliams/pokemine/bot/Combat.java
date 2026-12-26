@@ -27,6 +27,8 @@ public final class Combat {
 
 	/** Ticks without a hit before it stops trying. Each tick of just standing there counts three times. */
 	private static final int PATIENCE = 120;
+	/** The same while others that it cannot reach are around. Then the thing to do is to get out of there. */
+	private static final int WARY_PATIENCE = 15;
 
 	private final Bot bot;
 	private final Map<Integer, Integer> ignoredUntil = new HashMap<>();
@@ -35,7 +37,7 @@ public final class Combat {
 	/** Where those are, and until when to keep away from there. */
 	private final Map<BlockPos, Integer> lairs = new HashMap<>();
 	private LivingEntity target;
-	private int engaged, stalled, alarms, clock;
+	private int engaged, stalled, alarms, clock, waryUntil;
 
 	Combat(Bot bot) {
 		this.bot = bot;
@@ -43,7 +45,7 @@ public final class Combat {
 
 	void reset() {
 		target = null;
-		stalled = 0;
+		stalled = waryUntil = 0;
 		ignoredUntil.clear();
 		avoidedUntil.clear();
 		lairs.clear();
@@ -124,7 +126,7 @@ public final class Combat {
 			if (distance <= REACH && player.getAttackStrengthScale(0.5f) > 0.6f) hit(player);
 			return true;
 		}
-		if (distance > REACH && ++stalled > PATIENCE) {
+		if (distance > REACH && ++stalled > (clock < waryUntil ? WARY_PATIENCE : PATIENCE)) {
 			avoid(player);
 			return false;
 		}
@@ -166,6 +168,7 @@ public final class Combat {
 			lairs.put(entity.blockPosition().immutable(), clock + 1200);
 		}
 		stalled = 0;
+		waryUntil = clock + 400;
 		alarms++;
 		target = null;
 	}

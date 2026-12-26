@@ -70,6 +70,7 @@ public final class EndToEnd implements ClientModInitializer {
 		scenarios.put("calm", this::calm);
 		scenarios.put("creepers", this::creepers);
 		scenarios.put("cave", this::cave);
+		scenarios.put("swarm", this::swarm);
 		scenarios.put("edge", this::edge);
 		scenarios.put("mud", this::mud);
 		scenarios.put("food", this::food);
@@ -1043,6 +1044,33 @@ public final class EndToEnd implements ClientModInitializer {
 		check("cave", "gets out of the line of fire", get(() -> MC.player.getHealth()) >= 8);
 		command("kill @e[type=!player]");
 	}
+	/** The same cave, but one skeleton after the other shows up in it. It must not stop for each of them. */
+	private void swarm() {
+		Config config = fresh();
+		arena("stone");
+		fill(-4, 1, -15, 4, 7, -2, "air");
+		enter(0, 5, -16);
+		give("iron_pickaxe", "iron_sword", "bread 16", "cobblestone 32", "torch 16");
+		for (String part : new String[] {"head iron_helmet", "chest iron_chestplate", "legs iron_leggings", "feet iron_boots"}) command("item replace entity @a armor." + part.replace(" ", " with "));
+		run(() -> {
+			config.leaveAtHealth = 0;
+			config.customY = Y - 3;
+		});
+		command("summon skeleton " + at(1, 1, -8));
+		sleep(500);
+		begin();
+		boolean there = false;
+		for (int i = 0; i < 9 && !there; i++) {
+			there = until(3, () -> MC.player.isDeadOrDying() || PokeMine.bot().feet().getY() == Y - 3);
+			if (!there) command("summon skeleton " + at(i % 3 * 3 - 3, 1, -10 + i % 4 * 2));
+		}
+		there = there || until(60, () -> MC.player.isDeadOrDying() || PokeMine.bot().feet().getY() == Y - 3);
+		log("swarm");
+		check("swarm", "gets away from a cave where more and more skeletons show up", there && alive());
+		check("swarm", "is not shot much on the way", get(() -> MC.player.getHealth()) >= 10);
+		command("kill @e[type=!player]");
+	}
+
 
 	/** A gap next to a floor that is lower than a full block. Whoever stands on that is in the way of a bridge. */
 	private void mud() {
